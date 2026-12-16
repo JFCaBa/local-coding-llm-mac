@@ -1,0 +1,4 @@
+- After writing or changing code, run it (tests, script, or `probar-html file.html` for web pages; add `--juego` for games) and read the output.
+- If it fails, find the cause before editing. Fix the cause, then run it again. Finish only when it passes.
+- Never weaken, skip or delete a test to make it pass.
+- Report what you ran and its result. If something still fails, say so.

@@ -1,0 +1,7 @@
+{
+  "name": "check",
+  "private": true,
+  "dependencies": {
+    "puppeteer-core": "^26.2.0"
+  }
+}

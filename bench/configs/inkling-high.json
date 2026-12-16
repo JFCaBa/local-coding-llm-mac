@@ -1,0 +1,34 @@
+{
+ "providers": {
+  "omlx": {
+   "baseUrl": "http://127.0.0.1:8000/v1",
+   "api": "openai-completions",
+   "apiKey": "local",
+   "compat": {
+    "supportsDeveloperRole": false,
+    "supportsReasoningEffort": false,
+    "maxTokensField": "max_tokens"
+   },
+   "models": [
+    {
+     "id": "Inkling-2-Mini",
+     "name": "Inkling 2 Mini local",
+     "reasoning": true,
+     "input": [
+      "text"
+     ],
+     "contextWindow": 49152,
+     "maxTokens": 16384,
+     "samplingParams": {
+      "temperature": 1.0,
+      "top_p": 1.0,
+      "top_k": 0,
+      "chat_template_kwargs": {
+       "reasoning_effort": "high"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

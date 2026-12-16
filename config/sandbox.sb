@@ -1,0 +1,12 @@
+(version 1)
+(allow default)
+(deny file-write*)
+(allow file-write* (subpath (param "RUN")) (subpath "/dev") (subpath (param "TMP")))
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))
+; Pi's folder: only its state. Its instructions and settings are read-only, so nothing that runs here can change later sessions
+(allow file-write* (subpath (string-append (param "AGENT") "/sessions")) (subpath (string-append (param "AGENT") "/npm-cache"))
+  (literal (string-append (param "AGENT") "/auth.json")) (literal (string-append (param "AGENT") "/models-store.json")) (literal (string-append (param "AGENT") "/trust.json"))
+  (require-all (subpath (param "AGENT")) (regex #"/[a-z-]+\.json\.lock(/.*)?$")))
+; the benchmark's hidden tests and reference solutions cannot be read
+(deny file-read-data (subpath (string-append (param "LAB") "/bench/tasks")) (subpath (string-append (param "LAB") "/bench/reference")))

@@ -1,0 +1,18 @@
+(version 1)
+(allow default)
+; writes: project and temp
+(deny file-write*)
+(allow file-write* (subpath (param "RUN")) (subpath "/dev") (subpath (param "TMP")))
+; reads: nothing from the home folder or other disks, except project, Pi and git settings
+(deny file-read-data (subpath (param "HOME")) (subpath "/Volumes"))
+(allow file-read-data (subpath (param "RUN")) (subpath (param "AGENT")) (subpath (param "TMP"))
+  (subpath (string-append (param "LAB") "/pi")) (subpath (string-append (param "LAB") "/bin")) (subpath (string-append (param "LAB") "/check")) (literal (string-append (param "HOME") "/.gitconfig")))
+; no Keychain
+(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
+; internet yes, local sockets (docker, ssh-agent...) no
+(deny network-outbound)
+(allow network-outbound (remote ip "*:*") (literal "/private/var/run/mDNSResponder"))
+; Pi's folder: only its state. Its instructions and settings are read-only, so nothing that runs here can change later sessions
+(allow file-write* (subpath (string-append (param "AGENT") "/sessions")) (subpath (string-append (param "AGENT") "/npm-cache"))
+  (literal (string-append (param "AGENT") "/auth.json")) (literal (string-append (param "AGENT") "/models-store.json")) (literal (string-append (param "AGENT") "/trust.json"))
+  (require-all (subpath (param "AGENT")) (regex #"/[a-z-]+\.json\.lock(/.*)?$")))

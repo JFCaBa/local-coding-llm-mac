@@ -1,0 +1,13 @@
+{
+  "version": 3,
+  "models": {
+    "Qwen4-35B-A3B-oQ2.5h": {
+      "qwen4_ple_ssd_offload": true,
+      "trust_remote_code": true,
+      "temperature": 0.6,
+      "top_p": 0.95,
+      "top_k": 20,
+      "mtp_enabled": true
+    }
+  }
+}

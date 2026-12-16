@@ -1,0 +1,3 @@
+#!/bin/bash
+# probar-html [--juego] [file.html ...]: opens pages in headless Chrome; exit 1 with the reasons if something fails
+D="$(cd "$(dirname "$0")/../check" && pwd)"; export MAC_CHROMIUM_TMPDIR="${TMPDIR:-/tmp}"; exec node "$D/probar.js" "$@"
