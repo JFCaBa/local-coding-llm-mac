@@ -17,4 +17,4 @@ fi
 # small draft model (0.8 GB) that guesses tokens ahead; the main model checks them (DFlash). Complete files are not downloaded again.
 omlx-venv/bin/hf download incoai/Qwen4-35B-A3B-DFlash2 --revision c5a9152602aa9af9165e518f1df3aa09688217fe --local-dir drafts/Qwen4-35B-A3B-DFlash2
 grep -q dflash_enabled omlx-base/model_settings.json || echo "Your omlx-base/model_settings.json is from an older install and does not use DFlash: copy the three mtp/dflash lines from config/model_settings.json."
-echo "Done. Go to a project folder and run: $PWD/qwen-local"
+echo "Done. Go to a project folder and run: $PWD/pi-local"

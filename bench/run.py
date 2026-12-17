@@ -1,7 +1,7 @@
 # params benchmark: run.py <reps> <config,...> [first_rep]; hidden tests decide; results in bench/results.tsv
 import sys,os,json,shutil,subprocess as sp,time,re,signal
 B=os.path.dirname(os.path.abspath(__file__));L=os.path.dirname(B);T=B+"/tasks";reps=int(sys.argv[1]);cfgs=sys.argv[2].split(",");r0=int(sys.argv[3]) if len(sys.argv)>3 else 1
-def agent(c):  # Pi folder for this configuration: bench/configs/<c>.json + the shared AGENTS.md ("final" = pi-home, what qwen-local uses)
+def agent(c):  # Pi folder for this configuration: bench/configs/<c>.json + the shared AGENTS.md ("final" = pi-home, what pi-local uses)
     if c=="final": return L+"/pi-home"
     d=f"{B}/.agents/{c}";os.makedirs(d,exist_ok=True);shutil.copy(f"{B}/configs/{c}.json",d+"/models.json");shutil.copy(L+"/pi-home/AGENTS.md",d);return d
 HID={"cart":"test_hidden.py","cron":"test_hidden.py","tetris":"hidden.test.js"}
@@ -21,7 +21,7 @@ for r in range(r0,r0+reps):
        w=f"{B}/runs/{task}-{c}-{r}";shutil.rmtree(w,ignore_errors=True);src=f"{T}/{task}/template";shutil.copytree(src,w) if os.path.isdir(src) else os.makedirs(w)
        a=agent(c);model=json.load(open(a+"/models.json"))["providers"]["omlx"]["models"][0]["id"]
        t=time.time();log=open(w+".jsonl","w")
-       p=sp.Popen([L+"/qwen-local","--no-session","--mode","json","-p",open(f"{T}/{task}/TASK.md").read()],cwd=w,stdin=sp.DEVNULL,stdout=log,stderr=open(w+".err","w"),env={**os.environ,"QL_AGENT":a,"QL_MODEL":model},start_new_session=True)
+       p=sp.Popen([L+"/pi-local","--no-session","--mode","json","-p",open(f"{T}/{task}/TASK.md").read()],cwd=w,stdin=sp.DEVNULL,stdout=log,stderr=open(w+".err","w"),env={**os.environ,"QL_AGENT":a,"QL_MODEL":model},start_new_session=True)
        try:x=p.wait(900)
        except sp.TimeoutExpired:
          x="timeout";os.killpg(p.pid,signal.SIGTERM)

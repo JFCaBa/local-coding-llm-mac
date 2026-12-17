@@ -1,8 +1,8 @@
 #!/bin/bash
 # Pi + Qwen4 35B on oMLX, fully local. Run it inside a project folder; extra arguments go to Pi.
-#   qwen-local                                     interactive
-#   qwen-local --net                               with internet (npm, git, web pages); it cannot read your home folder or keys
-#   qwen-local [--net] --loop "npm test" [--max 4] "task"
+#   pi-local                                     interactive
+#   pi-local --net                               with internet (npm, git, web pages); it cannot read your home folder or keys
+#   pi-local [--net] --loop "npm test" [--max 4] "task"
 #        Pi works, the check command runs, and its errors go back to Pi until it passes (exit 0) or --max attempts (exit 1)
 #        For web pages: --loop probar-html      For games: --loop "probar-html --juego"
 # Pi runs commands without asking, so Pi and the check are sandboxed: they can only write to this folder, /tmp-style temp files and Pi's own sessions.
@@ -17,7 +17,7 @@ while :; do case "$1" in
   *) break;; esac; done
 if [ -n "$CHECK" ]; then TASK="$1"; [ -n "$TASK" ] || { echo 'Falta la tarea: --loop "npm test" "tarea"'; exit 2; }; shift; fi
 case "$HOME/" in "$RUN"/*) echo "Entra primero en la carpeta de un proyecto (no en tu carpeta personal)."; exit 1;; esac
-case "$L/" in "${RUN%/}"/*) echo "Entra primero en la carpeta de un proyecto (no en la de qwen-local ni en una que la contenga)."; exit 1;; esac
+case "$L/" in "${RUN%/}"/*) echo "Entra primero en la carpeta de un proyecto (no en la de pi-local ni en una que la contenga)."; exit 1;; esac
 case "$(command -v node)" in "$HOME"/*) [ -z "$NET" ] || { echo "Con --net, Node no puede estar dentro de tu carpeta personal: brew install node"; exit 1; };; esac
 up(){ curl -s -m 2 -H 'Authorization: Bearer local' $URL | grep -qF "\"$MODEL\""; }
 T="$(mktemp -d)"; T="$(cd "$T" && pwd -P)"; SRV=

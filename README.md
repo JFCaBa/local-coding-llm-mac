@@ -19,13 +19,13 @@ Hacen falta un Mac con Apple Silicon y 24 GB, unos 34 GB libres durante la insta
 ```bash
 ./setup.sh                      # instala todo dentro de esta carpeta y descarga el modelo
 cd ~/mi-proyecto
-/ruta/a/este/repo/qwen-local    # abre Pi con el modelo local
+/ruta/a/este/repo/pi-local    # abre Pi con el modelo local
 ```
 
 ```bash
-qwen-local --net                          # con internet: npm, git y páginas web
-qwen-local --loop "npm test" "tarea"      # repite hasta que la comprobación pase (4 intentos; --max lo cambia)
-qwen-local --loop "probar-html --juego" "haz un tetris en un solo html"
+pi-local --net                          # con internet: npm, git y páginas web
+pi-local --loop "npm test" "tarea"      # repite hasta que la comprobación pase (4 intentos; --max lo cambia)
+pi-local --loop "probar-html --juego" "haz un tetris en un solo html"
 ```
 
 Pi ejecuta órdenes sin preguntar, así que trabaja encerrado con `sandbox-exec`: solo puede escribir en la carpeta del proyecto, en archivos temporales y en sus propias sesiones, y sin `--net`, no tiene internet. Al salir se cierra el servidor y se libera la memoria.
@@ -183,14 +183,14 @@ Splash va lento con el formato oQh, así que lo probé también con [GSQ-RCO IQ3
 
 ```bash
 bench/batch.sh 2 qwen4-oq25-low       # 2 vueltas; las configuraciones están en bench/configs/
-bench/batch.sh 1 final                # lo que usa qwen-local
+bench/batch.sh 1 final                # lo que usa pi-local
 ./serve-omlx.sh                       # servidor suelto, para lo de abajo
 python3 tools/bench_api.py http://127.0.0.1:8000/v1 Qwen4-35B-A3B-oQ2.5h prueba   # velocidad
 python3 tools/toolprobe.py 4 http://127.0.0.1:8000/v1 Qwen4-35B-A3B-oQ2.5h        # llamadas a herramientas
 python3 tools/context_test.py                                                     # memoria
 ```
 
-Para probar otro modelo, ponlo en `models/`, añade su entrada en `omlx-base/model_settings.json` y su configuración en `bench/configs/`. Para usarlo con `qwen-local`, añádelo también a `pi-home/models.json` y pon `QL_MODEL=nombre-de-la-carpeta`.
+Para probar otro modelo, ponlo en `models/`, añade su entrada en `omlx-base/model_settings.json` y su configuración en `bench/configs/`. Para usarlo con `pi-local`, añádelo también a `pi-home/models.json` y pon `QL_MODEL=nombre-de-la-carpeta`.
 
 Si ya lo tenías instalado, `setup.sh` descarga el modelo borrador pero no toca tu configuración. Para activar DFlash, copia las tres líneas `mtp_enabled`, `dflash_enabled` y `dflash_draft_model` de `config/model_settings.json` a la entrada del modelo en `omlx-base/model_settings.json`.
 
