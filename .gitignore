@@ -1,6 +1,7 @@
 omlx-venv/
 omlx-base/
 /models/
+/drafts/
 /download/
 node_modules/
 omlx.log

@@ -1,6 +1,6 @@
 # Programar con un modelo local en un MacBook Air M4 de 24 GB
 
-Pruebas hechas el 15 y 16 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
+Pruebas hechas del 15 al 17 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
 
 **Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y aguanta conversaciones de unos 40.000 tokens.
 
@@ -14,7 +14,7 @@ Pruebas hechas el 15 y 16 de diciembre de 2026 para encontrar la mejor forma de 
 
 ## Instalar y usar
 
-Hacen falta un Mac con Apple Silicon y 24 GB, unos 33 GB libres durante la instalación, Google Chrome, y `brew install uv node`.
+Hacen falta un Mac con Apple Silicon y 24 GB, unos 34 GB libres durante la instalación, Google Chrome, y `brew install uv node`.
 
 ```bash
 ./setup.sh                      # instala todo dentro de esta carpeta y descarga el modelo
@@ -43,6 +43,7 @@ El modelo necesita `trust_remote_code`: su repositorio incluye código Python qu
 | Respuesta máxima | 12.288 tokens | |
 | Límite de memoria de oMLX | 18 GB | Con el límite dinámico cortaba peticiones según lo que hubiera abierto |
 | Tabla de n-gramas | en el SSD | Son 12,8 GB que no caben en memoria |
+| Tokens por adelantado | DFlash, con un [modelo borrador](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) de 0,8 GB | Alrededor de un 5% más rápido que MTP; ver la prueba 5 |
 
 Quitar los datos de imagen del modelo (`tools/strip_vision.py`) ahorra 0,89 GB de memoria. Parece poco, pero la mayor conversación sin cortes pasó de unos 32.000 tokens, con algún rechazo ya a los 25.000, a unos 41.000.
 
@@ -69,8 +70,9 @@ Tres tareas que el modelo resuelve solo, con un máximo de 15 minutos cada una. 
 |---|---|---|---|
 | Inkling `low` | **76/76** | 46 min | 0 |
 | Qwen4 omko `high`, temp. 0,6 | 75/76 | 50 min | 1 |
-| **Qwen4 oQ2.5h `low`, temp. 0,6** | 74/76 | **42 min** | 1 |
-| **La misma, con la configuración final** | 72/76 | 42 min | 1 |
+| **Qwen4 oQ2.5h `low`, temp. 0,6** | 74/76 | 42 min | 1 |
+| **La misma, con la configuración final (DFlash)** | 73/76 | **38 min** | 1 |
+| La misma, con MTP en vez de DFlash | 72/76 | 42 min | 1 |
 | Qwen4 omko `low`, temp. 1 | 72/76 | 53 min | 1 |
 | Qwen4 omko `high`, temp. 1 | 71/76 | 56 min | 2 |
 | Qwen4 oQ2.5h `high`, temp. 0,6 | 61/76 | 61 min | 3 |
@@ -85,9 +87,9 @@ Descartadas antes de completar las dos vueltas (resultado de la primera, sobre 3
 | Inkling `medium` y `high` | 9/9 | 0/16 | 0/13 | Agotaron el tiempo |
 | Qwen4 omko `xhigh` | 9/9 | 0/16 | – | Gastó toda la respuesta pensando |
 
-La configuración final es la misma sin la parte de imágenes y con los límites nuevos; en los datos se llama `final`. En esta prueba la elegida no es la primera: gana por velocidad, por la memoria que deja libre y por el resto de pruebas.
+La configuración final es la misma sin la parte de imágenes, con los límites nuevos y con DFlash; en los datos se llama `final`, y `final-mtp` es la anterior, con MTP. En esta prueba la elegida no es la primera: gana por velocidad, por la memoria que deja libre y por el resto de pruebas.
 
-**Punto débil de la elegida:** en 3 de sus 6 motores de Tetris cometió el mismo error. El enunciado pide girar la pieza y desplazarla solo si no cabe, y ella la desplaza siempre. En una, sus propias pruebas pasaban y dio el trabajo por terminado; en las otras dos se acabó el tiempo con pruebas suyas aún fallando. La versión omko no lo cometió en ninguno de los seis que escribió con `low` o `high`.
+**Punto débil de la elegida:** en 3 de sus 6 primeros motores de Tetris (antes de DFlash) cometió el mismo error. El enunciado pide girar la pieza y desplazarla solo si no cabe, y ella la desplaza siempre. En una, sus propias pruebas pasaban y dio el trabajo por terminado; en las otras dos se acabó el tiempo con pruebas suyas aún fallando. La versión omko no lo cometió en ninguno de los seis que escribió con `low` o `high`. Con DFlash, uno de dos motores también falló pruebas de giro.
 
 Datos completos: [`bench/results.tsv`](bench/results.tsv).
 
@@ -123,6 +125,22 @@ Se le dan Tetris rotos hechos por otros modelos y tiene que arreglarlos hasta qu
 
 También comprobé el resumen automático de Pi: leyó nueve ficheros de código (144 KB), resumió la conversación a mitad de la tarea, terminó los nueve y conservó una palabra clave que le di al principio.
 
+## Prueba 5: ajustes de velocidad
+
+Con las mismas preguntas y temperatura 0, hasta 600 tokens por respuesta. Cada ajuste se compara con la configuración con MTP medida en rondas cercanas, porque el Mac se va frenando.
+
+| Ajuste | Escritura (tokens/s) | Con MTP, cerca | Resultado |
+|---|---|---|---|
+| **DFlash** | 53–54 | 50–51 | **Elegido.** Con el Mac caliente casi no se nota: 49,3 frente a 48,7 |
+| MTP con máximo de 2, 4 o 5 tokens | 43–49 | 43–51 | Sin mejora |
+| Memoria de conversación a 8 bits | 43,3 | 43,1 | Sin mejora |
+| Neural Engine para leer | – | – | oMLX no lo activa con el formato oQh |
+| [Splash](https://github.com/incoai/splash) 1.8.2 | 34–41 | 49 | Más lento con este modelo; no probé otros formatos |
+
+- **Hilos:** el modelo se ejecuta en la GPU, así que no hay hilos de CPU que ajustar. La tabla de n-gramas se lee del SSD con 48 hilos, y a partir de 32 la velocidad ya no sube.
+- **Uso continuado:** tras nueve rondas seguidas, la misma configuración pasó de 51 a 43 tokens/s (un 16% menos). Lo más probable es que sea el calor, pero no medí la temperatura, y el Mac iba con batería.
+- **Memoria y contexto:** el modelo borrador ocupa 0,3 GB de memoria, porque oMLX lo carga a 4 bits. DFlash completó también las conversaciones de 35.000 y 40.000 tokens, y las 16 llamadas a herramientas de prueba llegaron bien.
+
 ## Motores y agentes
 
 - **LM Studio:** el modelo se quedaba parado porque casi ninguna llamada a herramientas llegaba bien (1 de 16). Con oMLX llegaron todas.
@@ -138,7 +156,7 @@ También comprobé el resumen automático de Pi: leyó nueve ficheros de código
 
 - Son muy pocas repeticiones: una diferencia de uno o dos puntos no significa nada.
 - Solo hay tareas pequeñas en JavaScript y Python. No dice cómo iría en un proyecto grande.
-- El Air no tiene ventilador, y no medí cuánto influye el calor en sesiones largas.
+- El Air no tiene ventilador y pierde velocidad con el uso continuado (prueba 5); no medí la temperatura ni sesiones de horas.
 - Las versiones de Qwen4 usaron versiones distintas de oMLX (0.8.5 y 0.8.6rc2, que la elegida necesita). Parte de la diferencia de velocidad puede venir de ahí.
 
 ## Repetir las pruebas
@@ -153,6 +171,8 @@ python3 tools/context_test.py                                                   
 ```
 
 Para probar otro modelo, ponlo en `models/`, añade su entrada en `omlx-base/model_settings.json` y su configuración en `bench/configs/`. Para usarlo con `qwen-local`, añádelo también a `pi-home/models.json` y pon `QL_MODEL=nombre-de-la-carpeta`.
+
+Si ya lo tenías instalado, `setup.sh` descarga el modelo borrador pero no toca tu configuración. Para activar DFlash, copia las tres líneas `mtp_enabled`, `dflash_enabled` y `dflash_draft_model` de `config/model_settings.json` a la entrada del modelo en `omlx-base/model_settings.json`.
 
 ## Licencia
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs everything inside this folder: oMLX, Pi, the web page checker and Qwen4 (about 27 GB; 33 GB while it installs).
+# Installs everything inside this folder: oMLX, Pi, the web page checker and Qwen4 (about 28 GB; 34 GB while it installs).
 # Needs uv and Node (brew install uv node) and Google Chrome.
 set -e; cd "$(dirname "$0")"
 command -v uv >/dev/null && command -v node >/dev/null || { echo "Install them first: brew install uv node"; exit 1; }
@@ -14,4 +14,7 @@ if [ ! -d models/$M ]; then
   rm -rf download/$M-text; omlx-venv/bin/python -I tools/strip_vision.py download/$M download/$M-text
   mv download/$M-text models/$M; rm -rf download
 fi
+# small draft model (0.8 GB) that guesses tokens ahead; the main model checks them (DFlash). Complete files are not downloaded again.
+omlx-venv/bin/hf download incoai/Qwen4-35B-A3B-DFlash2 --revision c5a9152602aa9af9165e518f1df3aa09688217fe --local-dir drafts/Qwen4-35B-A3B-DFlash2
+grep -q dflash_enabled omlx-base/model_settings.json || echo "Your omlx-base/model_settings.json is from an older install and does not use DFlash: copy the three mtp/dflash lines from config/model_settings.json."
 echo "Done. Go to a project folder and run: $PWD/qwen-local"
