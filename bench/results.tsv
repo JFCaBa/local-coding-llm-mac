@@ -66,3 +66,15 @@ hora	rep	tarea	config	ocultos	seg	salida	pasos	tok_out	ctx_max	fin	nota
 01:26	2	cart	final	9/9	47	0	6	1411	4775	stop	
 01:34	2	tetris	final	14/16	432	0	10	15097	19369	stop	
 01:43	2	cron	final	12/13	569	0	8	19999	21019	stop	
+03:11	1	cart	splash-gsq	9/9	35	0	9	1476	4949	stop	
+03:15	1	tetris	splash-gsq	0/16	233	0	1	12288	14901	length	
+03:26	1	cron	splash-gsq	13/13	668	0	16	26723	32861	stop	
+03:26	2	cart	splash-gsq	9/9	25	0	6	975	4298	stop	
+03:38	2	tetris	splash-gsq	16/16	707	0	8	32565	36911	length	
+03:45	2	cron	splash-gsq	12/13	380	0	9	18286	19374	stop	
+03:46	1	cart	splash-gsq-b4k	9/9	33	0	10	1420	4916	stop	
+03:59	1	tetris	splash-gsq-b4k	16/16	775	0	15	30462	36626	stop	
+04:14	1	cron	splash-gsq-b4k	9/13	900	timeout	3	9544	12808	toolUse	
+04:14	2	cart	splash-gsq-b4k	9/9	29	0	9	1221	4737	stop	
+04:29	2	tetris	splash-gsq-b4k	8/16	880	0	16	34895	37112	length	
+04:32	2	cron	splash-gsq-b4k	13/13	163	0	8	8252	11698	stop	

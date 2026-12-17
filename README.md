@@ -135,7 +135,27 @@ Con las mismas preguntas y temperatura 0, hasta 600 tokens por respuesta. Cada a
 | MTP con máximo de 2, 4 o 5 tokens | 43–49 | 43–51 | Sin mejora |
 | Memoria de conversación a 8 bits | 43,3 | 43,1 | Sin mejora |
 | Neural Engine para leer | – | – | oMLX no lo activa con el formato oQh |
-| [Splash](https://github.com/incoai/splash) 1.8.2 | 34–41 | 49 | Más lento con este modelo; no probé otros formatos |
+| [Splash](https://github.com/incoai/splash) 1.8.2 | 34–41 | 49 | Más lento con este modelo; con otra versión, ver abajo |
+
+### Splash con otra versión del modelo
+
+Splash va lento con el formato oQh, así que lo probé también con [GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) (GGUF) y el mismo modelo borrador. **Es más rápido, pero peor en las pruebas de código, así que sigue oMLX.**
+
+| | oMLX + DFlash | Splash + GSQ-RCO | Con tope de razonamiento |
+|---|---|---|---|
+| Escritura (tokens/s) | 56 | 61 | – |
+| Lectura (tokens/s) | 355 | 403 | – |
+| Escritura tras leer 35.000–40.000 tokens | 34–44 | 63–71 | – |
+| Llamadas a herramientas | 16/16 | 16/16 | – |
+| Pruebas ocultas, 2 vueltas | **73/76** | 59/76 | 64/76 |
+| Tiempo de esas pruebas | 38 min | 34 min | 46 min |
+
+- Esta versión a veces razona de más: en un Tetris gastó los 12.288 tokens de la respuesta sin escribir ningún archivo (0/16), y en las dos tareas de cron agotó así la primera respuesta.
+- Repetí las pruebas una vez con un tope de 4.096 tokens de razonamiento por respuesta, y fijé antes el mínimo para cambiar: 71/76. Un Tetris se quedó en 8/16 y un cron en 9/13, porque se colgó un script que el modelo había escrito. Aun con ese cron completo no habría llegado.
+- Splash usó `--strict-thinking auto`, y en las pruebas de código, un contexto de 49.152 tokens. Solo el 77% de los expertos del modelo cabía en memoria. Las cifras de oMLX con conversaciones largas y con pruebas ocultas son de una sesión anterior.
+- Son dos vueltas por configuración: no permiten saber si la diferencia viene de la versión del modelo, de Splash o en parte del azar. En los datos son `splash-gsq` y `splash-gsq-b4k`; `bench/batch.sh` no las repite, porque arranca oMLX.
+
+### Otras observaciones
 
 - **Hilos:** el modelo se ejecuta en la GPU, así que no hay hilos de CPU que ajustar. La tabla de n-gramas se lee del SSD con 48 hilos, y a partir de 32 la velocidad ya no sube.
 - **Uso continuado:** tras nueve rondas seguidas, la misma configuración pasó de 51 a 43 tokens/s (un 16% menos). Lo más probable es que sea el calor, pero no medí la temperatura, y el Mac iba con batería.
