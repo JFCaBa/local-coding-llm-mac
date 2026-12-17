@@ -1,8 +1,8 @@
 # Programar con un modelo local en un MacBook Air M4 de 24 GB
 
-Pruebas hechas del 15 al 17 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
+Pruebas hechas del 15 al 18 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
 
-**Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y aguanta conversaciones de unos 40.000 tokens.
+**Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y aguanta conversaciones de unos 68.000 tokens.
 
 ## Equipo
 
@@ -38,14 +38,19 @@ El modelo necesita `trust_remote_code`: su repositorio incluye código Python qu
 |---|---|---|
 | Razonamiento | `low` | Con más, gasta el tiempo pensando y llega a no entregar nada |
 | Temperatura / top_p / top_k | 0,6 / 0,95 / 20 | Con la otra versión de Qwen4, 0,6 sacó 75/76 y 1,0 sacó 71/76 |
-| Contexto | 40.960 tokens | Por encima de unos 42.000 se acaba la memoria |
-| Resumen automático de Pi | a partir de 28.672 tokens | Deja sitio para la respuesta |
+| Contexto | 69.632 tokens | Hasta ahí sobra al menos 0,5 GB de memoria; ver la prueba 4 |
+| Memoria de conversación | comprimida a 4 bits | Sin comprimir se acaba hacia los 42.000 tokens; a 8 bits es fiable solo hasta unos 56.000. Necesita un [arreglo de oMLX](#arreglo-de-omlx) |
+| Resumen automático de Pi | a partir de 57.344 tokens | Deja sitio para la respuesta |
 | Respuesta máxima | 12.288 tokens | |
-| Límite de memoria de oMLX | 18 GB | Con el límite dinámico cortaba peticiones según lo que hubiera abierto |
+| Límite de memoria de oMLX | 18,7 GB | Con el límite dinámico cortaba peticiones según lo que hubiera abierto; las mediciones de margen de la prueba 4 se hicieron con 18,7 GB; con 18 GB el tope baja y se pierde ese margen |
 | Tabla de n-gramas | en el SSD | Son 12,8 GB que no caben en memoria |
 | Tokens por adelantado | DFlash, con un [modelo borrador](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) de 0,8 GB | Alrededor de un 5% más rápido que MTP; ver la prueba 5 |
 
 Quitar los datos de imagen del modelo (`tools/strip_vision.py`) ahorra 0,89 GB de memoria. Parece poco, pero la mayor conversación sin cortes pasó de unos 32.000 tokens, con algún rechazo ya a los 25.000, a unos 41.000.
+
+### Arreglo de oMLX
+
+oMLX 0.8.6rc2 acepta la opción de comprimir la memoria de conversación, pero con Qwen4 no la aplica ([#5986](https://github.com/jundot/omlx/issues/5986)). Está arreglado en su rama principal ([#6015](https://github.com/jundot/omlx/pull/6015)), y a 17 de diciembre no había salido en ninguna versión. `setup.sh` aplica ese arreglo a la copia de oMLX de esta carpeta ([`config/omlx-6015.patch`](config/omlx-6015.patch)), que es el commit [28ac72e4](https://github.com/jundot/omlx/commit/28ac72e4eb92eee28991362a3fa13b118d7c35d1) sin cambios. Si falta, `serve-omlx.sh` no arranca. Cuando salga una versión que lo incluya, hay que quitar el parche de `setup.sh`.
 
 ## Modelos probados
 
@@ -71,7 +76,9 @@ Tres tareas que el modelo resuelve solo, con un máximo de 15 minutos cada una. 
 | Inkling `low` | **76/76** | 46 min | 0 |
 | Qwen4 omko `high`, temp. 0,6 | 75/76 | 50 min | 1 |
 | **Qwen4 oQ2.5h `low`, temp. 0,6** | 74/76 | 42 min | 1 |
-| **La misma, con la configuración final (DFlash)** | 73/76 | **38 min** | 1 |
+| DFlash y conversación a 8 bits | **76/76** | 43 min | 0 |
+| **Configuración final: DFlash y conversación a 4 bits** | 73/76 | 40 min | 1 |
+| DFlash, sin comprimir (la final anterior) | 73/76 | **38 min** | 1 |
 | La misma, con MTP en vez de DFlash | 72/76 | 42 min | 1 |
 | Qwen4 omko `low`, temp. 1 | 72/76 | 53 min | 1 |
 | Qwen4 omko `high`, temp. 1 | 71/76 | 56 min | 2 |
@@ -87,7 +94,7 @@ Descartadas antes de completar las dos vueltas (resultado de la primera, sobre 3
 | Inkling `medium` y `high` | 9/9 | 0/16 | 0/13 | Agotaron el tiempo |
 | Qwen4 omko `xhigh` | 9/9 | 0/16 | – | Gastó toda la respuesta pensando |
 
-La configuración final es la misma sin la parte de imágenes, con los límites nuevos y con DFlash; en los datos se llama `final`, y `final-mtp` es la anterior, con MTP. En esta prueba la elegida no es la primera: gana por velocidad, por la memoria que deja libre y por el resto de pruebas.
+Las tres con DFlash son la misma sin la parte de imágenes y con los límites nuevos. En los datos, `final-4bits` es la configuración actual, `final-8bits` la de 8 bits, `final` la anterior sin comprimir y `final-mtp` la de MTP. Las de 8 y 4 bits usaron contextos de 81.920 y 98.304 tokens, que luego resultaron demasiado grandes (prueba 4); con tareas tan cortas no cambia nada. Que 8 bits saque tres puntos más puede ser azar: solo indica que comprimir no empeora el código de forma visible. Elegí 4 bits porque deja más memoria libre (prueba 4). Estas tareas no pasaron de unos 37.000 tokens, así que no miden la calidad con conversaciones más largas.
 
 **Punto débil de la elegida:** en 3 de sus 6 primeros motores de Tetris (antes de DFlash) cometió el mismo error. El enunciado pide girar la pieza y desplazarla solo si no cabe, y ella la desplaza siempre. En una, sus propias pruebas pasaban y dio el trabajo por terminado; en las otras dos se acabó el tiempo con pruebas suyas aún fallando. La versión omko no lo cometió en ninguno de los seis que escribió con `low` o `high`. Con DFlash, uno de dos motores también falló pruebas de giro.
 
@@ -125,6 +132,36 @@ Se le dan Tetris rotos hechos por otros modelos y tiene que arreglarlos hasta qu
 
 También comprobé el resumen automático de Pi: leyó nueve ficheros de código (144 KB), resumió la conversación a mitad de la tarea, terminó los nueve y conservó una palabra clave que le di al principio.
 
+### Comprimiendo la memoria de conversación
+
+Con el arreglo de oMLX, código Swift real y cinco datos escondidos en el texto. Cada tamaño se probó una vez, con una segunda pregunta después. El límite de memoria era de 18,7 GB, salvo en las filas de 40.000 y 64.000, con 18 GB.
+
+| Conversación | Sin comprimir | 8 bits | 4 bits | Primera lectura |
+|---|---|---|---|---|
+| ~40.000 tokens | bien | bien | bien | 2 min |
+| ~64.000 | cortada a los 61.500 | bien | bien | 3,5 min |
+| ~80.000 | – | **bien** | bien | 4–4,5 min |
+| ~96.000 | – | bien | bien | 6 min |
+| ~112.000 | – | cortada a los 99.000 | bien | 7 min |
+| ~128.000 | – | – | rechazada | – |
+
+En todas las que terminaron encontró los cinco datos, escribió a 30–42 tokens/s y empezó a responder a la segunda pregunta en 1–3 segundos. Encontrar datos sueltos no demuestra que entienda igual de bien un proyecto entero. Tampoco probé estos tamaños con Xcode u otros programas pesados abiertos.
+
+Esa tabla engaña: con 8 bits, una conversación de 71.900 tokens (código Python, con `tools/context_test.py 70`) fue rechazada en las dos sesiones en que la probé, aunque las de 80.000 y 96.000 pasaron. Antes de leer el final de cada mensaje, oMLX reserva unos 1,5 GB, y si no caben bajo su tope de 17,7 GB, rechaza la conversación entera. Añadí un registro para medir cuánto sobraba en cada paso (el margen mínimo por tramo, una conversación por tamaño):
+
+| Conversación | 8 bits | 4 bits |
+|---|---|---|
+| hasta ~55.000 tokens | 0,55 GB o más | 0,75 GB o más |
+| ~60.000 | 0,27 | 0,75 |
+| ~65.000 | 0,02 | 0,75 |
+| ~72.000 | **−0,10: rechazada** | 0,52 |
+| ~75.000–80.000 | 0,41 | 0,03 |
+| ~93.000 | – | 0,70 |
+
+El margen depende del contenido, no solo del tamaño, así que el límite deja holgura: 4 bits hasta 69.632 tokens. Con 8 bits haría falta bajar a unos 56.000.
+
+Con esta configuración, la instalación de `setup.sh` leyó 67.800 tokens y los 71.900 que fallaban a 8 bits, y `pi-local` completó una tarea de leer seis archivos hasta unos 66.000 tokens.
+
 ## Prueba 5: ajustes de velocidad
 
 Con las mismas preguntas y temperatura 0, hasta 600 tokens por respuesta. Cada ajuste se compara con la configuración con MTP medida en rondas cercanas, porque el Mac se va frenando.
@@ -133,7 +170,7 @@ Con las mismas preguntas y temperatura 0, hasta 600 tokens por respuesta. Cada a
 |---|---|---|---|
 | **DFlash** | 53–54 | 50–51 | **Elegido.** Con el Mac caliente casi no se nota: 49,3 frente a 48,7 |
 | MTP con máximo de 2, 4 o 5 tokens | 43–49 | 43–51 | Sin mejora |
-| Memoria de conversación a 8 bits | 43,3 | 43,1 | Sin mejora |
+| Memoria de conversación a 8 bits | 43,3 | 43,1 | No vale: por el fallo de oMLX, casi seguro que no llegó a comprimir. Repetida en la prueba 4 |
 | Neural Engine para leer | – | – | oMLX no lo activa con el formato oQh |
 | [Splash](https://github.com/incoai/splash) 1.8.2 | 34–41 | 49 | Más lento con este modelo; con otra versión, ver abajo |
 
@@ -170,6 +207,8 @@ Splash va lento con el formato oQh, así que lo probé también con [GSQ-RCO IQ3
 ## Errores de mis pruebas que cambiaron resultados
 
 - **gpt-oss:** oMLX descartaba en silencio sus llamadas mal formadas. Lo corregí con un adaptador y repetí las pruebas; las notas de arriba son las corregidas.
+- **Conversación a 8 bits:** la descarté por no dar mejora, sin ver que oMLX no la estaba aplicando.
+- **Contexto comprimido:** di por bueno 80.000 tokens a 8 bits porque las pruebas de 80.000 y 96.000 pasaron. Una de 71.900 falló: pasaban por poco. Medí el margen y bajé a 68.000 con 4 bits.
 - **Memoria:** primero di por bueno un contexto de 49.152 tokens que nunca había llenado. La prueba específica (`tools/context_test.py`) demostró que no cabía.
 
 ## Limitaciones
@@ -192,8 +231,8 @@ python3 tools/context_test.py                                                   
 
 Para probar otro modelo, ponlo en `models/`, añade su entrada en `omlx-base/model_settings.json` y su configuración en `bench/configs/`. Para usarlo con `pi-local`, añádelo también a `pi-home/models.json` y pon `QL_MODEL=nombre-de-la-carpeta`.
 
-Si ya lo tenías instalado, `setup.sh` descarga el modelo borrador pero no toca tu configuración. Para activar DFlash, copia las tres líneas `mtp_enabled`, `dflash_enabled` y `dflash_draft_model` de `config/model_settings.json` a la entrada del modelo en `omlx-base/model_settings.json`.
+Si ya lo tenías instalado, `setup.sh` descarga el modelo borrador pero no toca tu configuración, y se para si falta la compresión. Para activar DFlash y la compresión, copia las tres líneas `mtp_enabled`, `dflash_enabled` y `dflash_draft_model` y las cuatro que empiezan por `turboquant` de `config/model_settings.json` a la entrada del modelo en `omlx-base/model_settings.json`.
 
 ## Licencia
 
-MIT para el código de este repositorio. Los modelos y programas que descarga tienen las suyas.
+MIT para el código de este repositorio, salvo `config/omlx-6015.patch`, que es código de oMLX bajo Apache 2.0 ([`config/omlx-LICENSE`](config/omlx-LICENSE), [`config/omlx-NOTICE`](config/omlx-NOTICE)). Los modelos y programas que descarga tienen las suyas.

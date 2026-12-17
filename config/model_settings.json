@@ -9,7 +9,11 @@
       "top_k": 20,
       "mtp_enabled": false,
       "dflash_enabled": true,
-      "dflash_draft_model": "drafts/Qwen4-35B-A3B-DFlash2"
+      "dflash_draft_model": "drafts/Qwen4-35B-A3B-DFlash2",
+      "turboquant_kv_enabled": true,
+      "turboquant_kv_scheme": "affine4",
+      "turboquant_kv_bits": 4,
+      "turboquant_skip_last": false
     }
   }
 }

@@ -78,3 +78,15 @@ hora	rep	tarea	config	ocultos	seg	salida	pasos	tok_out	ctx_max	fin	nota
 04:14	2	cart	splash-gsq-b4k	9/9	29	0	9	1221	4737	stop	
 04:29	2	tetris	splash-gsq-b4k	8/16	880	0	16	34895	37112	length	
 04:32	2	cron	splash-gsq-b4k	13/13	163	0	8	8252	11698	stop	
+20:24	1	cart	final-8bits	9/9	70	0	8	1709	5089	stop	
+20:37	1	tetris	final-8bits	16/16	791	0	23	25054	30103	stop	
+20:44	1	cron	final-8bits	13/13	424	0	14	13848	17958	stop	
+20:45	2	cart	final-8bits	9/9	43	0	6	1181	4467	stop	
+20:56	2	tetris	final-8bits	16/16	713	0	13	25222	30092	stop	
+21:05	2	cron	final-8bits	13/13	546	0	17	16872	22128	stop	
+21:07	1	cart	final-4bits	9/9	71	0	9	1966	5396	stop	
+21:22	1	tetris	final-4bits	16/16	865	0	17	30065	36507	stop	
+21:26	1	cron	final-4bits	13/13	250	0	9	7924	11384	stop	
+21:26	2	cart	final-4bits	9/9	46	0	6	1167	4453	stop	
+21:37	2	tetris	final-4bits	14/16	623	0	4	17698	20448	length	
+21:46	2	cron	final-4bits	12/13	527	0	7	18877	20560	stop	
