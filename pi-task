@@ -1,0 +1,510 @@
+#!/bin/bash
+# pi-task: da una tarea a Pi (pi-local --loop), la comprueba sin que Pi pueda hacer trampa y devuelve un informe corto.
+#   pi-task --brief FILE --check "CMD" [--protect PATH]... [--max N] [--net] [--no-precheck] [--out DIR]
+#   pi-task --recover DIR     vuelve a la foto inicial de una ejecución interrumpida
+# Códigos de salida: 0 PASS · 1 FAIL, TAMPERED o TIMEOUT · 2 CHECK_BROKEN · 3 error de uso, otro pi-task en marcha o fallo de infraestructura.
+set -u -o pipefail
+S="$(readlink -f "$0")"; L="$(dirname "$S")"; PL="$L/pi-local"; REPORT="$L/tools/pi_task_report.py"; IGN=(python3 "$L/tools/pi_task_ignore.py")
+unset GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+
+usage(){ cat <<'EOF'
+Uso: pi-task --brief FICHERO --check "CMD" [--protect RUTA]... [--max N] [--net] [--no-precheck] [--out CARPETA]
+     pi-task --recover CARPETA
+
+Da la tarea del brief a Pi (pi-local --loop) en el repositorio git de la carpeta actual,
+comprueba el resultado con CMD (siempre desde la raíz del repositorio) y escribe un informe.
+Si no pasa, deja el árbol como estaba antes de empezar. Nunca hace commits ni toca el índice de git.
+
+  --brief FICHERO   la tarea para Pi (se copia a la carpeta de salida)
+  --check "CMD"     la comprobación; debe fallar antes de empezar y pasar al terminar
+  --protect RUTA    fichero o carpeta que Pi no puede cambiar (las pruebas); se puede repetir
+  --max N           intentos de Pi como máximo (por defecto 3)
+  --net             Pi y la comprobación con internet (pi-local --net)
+  --no-precheck     no pasa la comprobación antes de empezar (si Pi no cambia nada, es FAIL)
+  --out CARPETA     carpeta de salida, fuera del repositorio y vacía
+                    (por defecto ~/.local/state/pi-task/runs/<repo>-<fecha>-XXXX)
+  --recover CARPETA solo recupera la foto inicial guardada en esa carpeta de salida, si pi-task se interrumpió o no pudo
+                    restaurar el árbol. Sobrescribe los ficheros con los de antes, también lo que hayas cambiado después.
+                    Antes deja en <carpeta>/removed lo que estorbe y una copia de lo que sobrescribe; lo nuevo se queda. Se ejecuta desde el mismo repositorio
+
+Salida: 0 PASS · 1 FAIL, TAMPERED o TIMEOUT · 2 CHECK_BROKEN
+        3 error de uso, otro pi-task en marcha o fallo de infraestructura
+Los ficheros ignorados por git que no están en el repositorio (y los submódulos) no se comprueban ni se restauran.
+Al restaurar no se borra nada: los ficheros nuevos de Pi se mueven a <salida>/removed, y allí queda una copia de lo que se sobrescribe.
+Pi y la comprobación no pueden escribir en .git (pi-local --protect-git).
+Si Pi cambia o borra un .gitignore que ya existía, se restaura y el resultado es TAMPERED. Puede crear otros nuevos.
+Los .git nuevos en subcarpetas (git init, git clone) se mueven a <salida>/removed; los ficheros de al lado se quedan.
+EOF
+}
+die(){ echo "pi-task: $*" >&2; exit 3; }
+
+BRIEF=; CHECK=; PROTECT=(); MAX=3; NET=; PRE=1; OUT=; RECOVER=
+while [ $# -gt 0 ]; do case "$1" in
+  -h|--help) usage; exit 0;;
+  --brief) [ $# -ge 2 ] && [ -n "$2" ] || die "--brief necesita un fichero"; BRIEF="$2"; shift 2;;
+  --check) [ $# -ge 2 ] && [ -n "$2" ] || die '--check necesita una comprobación, por ejemplo --check "npm test"'; CHECK="$2"; shift 2;;
+  --protect) [ $# -ge 2 ] && [ -n "$2" ] || die "--protect necesita una ruta"; PROTECT+=("$2"); shift 2;;
+  --max) [ $# -ge 2 ] && [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "--max necesita un número mayor que 0"; MAX="$2"; shift 2;;
+  --net) NET=1; shift;;
+  --no-precheck) PRE=; shift;;
+  --out) [ $# -ge 2 ] && [ -n "$2" ] || die "--out necesita una carpeta"; OUT="$2"; shift 2;;
+  --recover) [ $# = 2 ] && [ -z "$BRIEF$CHECK$OUT" ] && [ -n "$2" ] || die "--recover necesita una carpeta de salida y no admite más opciones"; RECOVER="$2"; shift 2;;
+  *) usage >&2; die "argumento desconocido: $1";;
+esac; done
+if [ -z "$RECOVER" ]; then
+[ -n "$BRIEF" ] || die "falta --brief FICHERO (pi-task -h para la ayuda)"
+[ -n "$CHECK" ] || die 'falta --check "CMD" (pi-task -h para la ayuda)'
+[ -f "$BRIEF" ] && [ -r "$BRIEF" ] || die "no puedo leer el brief: $BRIEF"
+fi
+command -v python3 >/dev/null || die "hace falta python3"
+
+# Rutas: --brief, --protect y --out se interpretan respecto a la carpeta desde la que se llama
+GITC=(-c core.fsmonitor=false -c core.hooksPath=/dev/null -c core.splitIndex=false -c core.untrackedCache=false -c core.sparseCheckout=false)
+CALLDIR="$(pwd -P)"
+# pi-task's own git runs in the same sandbox as Pi (no network, .git read-only): the user's git configuration can run programs
+# that live in the project (filters, included files...), and Pi can change those. It can write the project and one more folder.
+sbox(){ # sbox RUN TMP COMMAND...
+  local run="$1" tmp="$2"; shift 2
+  sandbox-exec -D RUN="$run" -D AGENT="${QL_AGENT:-$L/pi-home}" -D TMP="$tmp" -D LAB="$L" -f "$L/config/sandbox-task.sb" "$@"
+}
+gbox(){ sbox "$REPO_ROOT" "$STORE" "$@"; }
+sbox "$CALLDIR" "$CALLDIR" true || die "no puedo usar sandbox-exec (¿estás ya dentro de otro entorno cerrado?)"
+TOP="$(sbox "$CALLDIR" "$CALLDIR" git "${GITC[@]}" rev-parse --show-toplevel 2>/dev/null)" && [ -n "$TOP" ] || die "no estás dentro de un repositorio git"
+REPO_ROOT="$(cd "$TOP" && pwd -P)" && [ -n "$REPO_ROOT" ] && [ "$REPO_ROOT" != / ] || die "no puedo entrar en $TOP"
+# rel PATH: prints PATH relative to REPO_ROOT ("." for the root, "../x" if outside); symlinks resolved except in the last part
+rel(){ python3 -c 'import os,sys
+b,p,r=sys.argv[1:4]
+p=os.path.normpath(os.path.join(b,p))
+d=os.path.realpath(os.path.dirname(p)); p=os.path.join(d,os.path.basename(p)) if os.path.basename(p) else d
+print(os.path.relpath(p,r))' "$CALLDIR" "$1" "$REPO_ROOT"; }
+inside(){ case "$1" in .|..|../*) return 1;; *) return 0;; esac; }
+[ -n "$RECOVER" ] || BRIEF="$(cd "$(dirname "$BRIEF")" && pwd -P)/$(basename "$BRIEF")"
+PROT=()
+for p in ${PROTECT[@]+"${PROTECT[@]}"}; do
+  r="$(rel "$p")" || die "no puedo interpretar la ruta $p"
+  inside "$r" || die "--protect $p: la ruta debe estar dentro del repositorio y no ser su raíz"
+  PROT+=("$r")
+done
+ST="${XDG_STATE_HOME:-$HOME/.local/state}/pi-task"
+if [ -n "$OUT" ]; then
+  r="$(rel "$OUT")" || die "no puedo interpretar la ruta $OUT"
+  [ "$r" != . ] && ! inside "$r" || die "--out $OUT está dentro del repositorio; usa una carpeta de fuera"
+  if [ -e "$OUT" ]; then [ -d "$OUT" ] && [ -z "$(ls -A "$OUT")" ] || die "--out $OUT ya existe y no es una carpeta vacía"; fi
+fi
+PI_BIN="${QL_PI:-$L/pi/node_modules/.bin/pi}"
+
+# Bloqueo: solo un pi-task a la vez. Solo se borran sus ficheros (pid, start) y luego rmdir: nunca otra cosa.
+LOCK="${PI_TASK_LOCK:-$ST/lock}"
+mkdir -p "$(dirname "$LOCK")" || die "no puedo crear $(dirname "$LOCK")"
+lstart(){ ps -o lstart= -p "$1" 2>/dev/null; }
+unlock(){ rm -f "${LOCK:?}/pid" "${LOCK:?}/start"; rmdir "${LOCK:?}" 2>/dev/null; }
+n=0
+while ! mkdir "$LOCK" 2>/dev/null; do
+  [ -d "$LOCK" ] && [ ! -L "$LOCK" ] || die "$LOCK existe y no es una carpeta de bloqueo; no la toco"
+  [ -z "$(ls -A "$LOCK" | grep -vxE 'pid|start')" ] || die "la carpeta de bloqueo $LOCK contiene otros ficheros; no la toco (bórrala tú o cambia PI_TASK_LOCK)"
+  opid="$(cat "$LOCK/pid" 2>/dev/null)"; ostart="$(cat "$LOCK/start" 2>/dev/null)"
+  if [ -z "$opid" ] && [ $n = 0 ]; then sleep 1; n=1; continue; fi # it may be being written right now
+  if [[ "$opid" =~ ^[0-9]+$ ]] && [ -n "$ostart" ] && [ "$(lstart "$opid")" = "$ostart" ]; then die "Ya hay un pi-task en marcha (pid $opid)"; fi
+  n=$((n+1)); [ $n -le 5 ] || die "no puedo tomar el bloqueo $LOCK"
+  [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$opid" ] && unlock # abandoned: take it over (unless someone just did)
+done
+TMPD=; PLPID=; BASE=; SNAPS=; FNOTE=; DONE= # DONE: the tree is as it has to be, so nobody needs the first snapshot any more
+release(){
+  trap '' INT TERM HUP # nothing may stop this half way
+  [ -z "$PLPID" ] || stop_tree "$PLPID"
+  [ -z "$TMPD" ] || [ ! -f "$OUT/aside.list" ] || "${IGN[@]}" back "$REPO_ROOT" "$OUT/aside" # interrupted in the middle of a snapshot
+  [ "$(cat "$LOCK/pid" 2>/dev/null)" != $$ ] || unlock
+  [ -z "$TMPD" ] || rm -rf "${TMPD:?}"
+  [ -z "$SNAPS" ] || sbox "$REPO_ROOT" "${SNAPS:?}" rm -rf "${SNAPS:?}"
+  [ -z "$DONE" ] || rm -rf "${OUT:?}/objects" "${OUT:?}/recover" "${OUT:?}/base"
+}
+interrupted(){
+  DONE=
+  { echo "pi-task: interrumpido. El árbol puede tener cambios a medias de Pi."; [ -z "$BASE" ] || recover; } >&2
+  trap '' INT TERM HUP; [ -z "$PLPID" ] || stop_tree "$PLPID" # Pi could still move things
+  n="$(repos_text)"; [ -z "$n" ] || echo "$n" >&2
+  exit "$1"
+}
+sq(){ printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+recover(){ # how to get the first snapshot back
+  echo "La foto inicial es el árbol git $BASE, guardado en $OUT/objects. Para recuperarla (sobrescribe los ficheros con los de antes, también lo que cambies a partir de ahora; en $OUT/removed deja lo que estorbe y una copia de lo que sobrescribe; los nuevos se quedan):"
+  echo "  cd $(sq "$REPO_ROOT") && $(sq "$S") --recover $(sq "$OUT")"
+}
+repos_note(){ # repos_note [MAX]: the repositories from before Pi that are no longer in their place, on one line, or nothing
+  [ -s "$TMPD/gitids" ] || return 0
+  "${IGN[@]}" displaced "$REPO_ROOT" "$TMPD" | awk -v m="${1:-0}" '!m || NR<=m {l=l (NR>1?", ":"") $0} END {if (NR) print l (m && NR>m?" y " NR-m " más":"")}'
+}
+repos_text(){ local n; n="$(repos_note)"; [ -z "$n" ] || echo "repositorios git que ya tenías y no están en su sitio: $n. pi-task no los ha movido: devuélvelos tú antes de recuperar la foto, y si ya hay algo con el nombre antiguo, apártalo primero."; }
+# start first: whoever reads a pid also finds its start time
+{ printf '%s\n' "$(lstart $$)" > "$LOCK/start" && echo $$ > "$LOCK/pid"; } || { unlock; die "no puedo escribir en $LOCK"; }
+trap release EXIT; trap 'interrupted 130' INT; trap 'interrupted 143' TERM HUP
+
+# stop_tree PID: stops PID and all its descendants (Pi and the check may be several levels down, in other process groups), and comes
+# back when they are gone: TERM first, and KILL after 10 s (pi-local needs a few to unload the model). Processes are recognised
+# by pid and start time, so another program that gets the same pid is never touched.
+tree_of(){ local all= new="$*" c; while [ -n "$new" ]; do all="$all $new"; c="$(pgrep -P "$(echo $new | tr ' ' ,)" 2>/dev/null)"; new="$(echo $c)"; done; echo $all; }
+procs(){ [ -z "$*" ] || ps -o pid=,stat=,lstart= -p "$(echo $* | tr ' ' ,)" 2>/dev/null | awk '$2 !~ /^Z/ {$2=""; print}'; } # "pid start" of the live ones
+stop_tree(){
+  local known left sig i
+  known="$(procs $(tree_of "$1"))"; PLPID=
+  for sig in TERM KILL; do
+    for ((i=0; i<40; i++)); do
+      left="$(procs $(echo "$known" | awk '{print $1}') | grep -Fx -e "$known")"; [ -n "$left" ] || return 0
+      left="$(echo "$left" | awk '{print $1}')"
+      [ $i != 0 ] && [ $sig = TERM ] || kill -$sig $left 2>/dev/null
+      known="$(procs $(tree_of $left))" # with the children they have started meanwhile
+      sleep 0.25
+    done
+  done
+}
+# run_pl LOG ARGS...: runs pi-local from REPO_ROOT in the background, so that INT/TERM are handled at once
+run_pl(){
+  local log="$1"; shift
+  ( cd "$REPO_ROOT" && exec "$PL" ${NET:+--net} "$@" ) > "$log" 2>&1 </dev/null & PLPID=$!
+  wait $PLPID; local x=$?; PLPID=; return $x
+}
+
+# --recover: puts back the files of the first snapshot of the run in that folder, and ends. All its objects are in OUT/objects.
+if [ -n "$RECOVER" ]; then
+  OUT="$(cd "$RECOVER" 2>/dev/null && pwd -P)" && [ -n "$OUT" ] || die "no puedo entrar en $RECOVER"
+  b="$(head -n 1 "$OUT/base" 2>/dev/null)"; [[ "$b" =~ ^[0-9a-f]{40,64}$ ]] && [ -d "$OUT/objects" ] || die "$OUT no tiene una foto inicial que recuperar"
+  [ "$(tail -n +2 "$OUT/base")" = "$REPO_ROOT" ] || die "la foto de $OUT no es de este repositorio, sino de $(tail -n +2 "$OUT/base")"
+  STORE="$OUT/recover"; mkdir -p "$STORE" && TMPD="$(mktemp -d "$OUT/.tmp-XXXX")" || { TMPD=; die "no puedo escribir en $OUT"; }
+  R(){ ( cd "$REPO_ROOT" && GIT_INDEX_FILE="$STORE/index" GIT_OBJECT_DIRECTORY="$OUT/objects" gbox git "${GITC[@]}" "$@" ); }
+  gbox rm -f "$STORE/index" "$STORE/index.lock"
+  GIT_NO_LAZY_FETCH=1 R rev-list --objects "$b" > /dev/null 2>&1 && R read-tree "$b" || die "la foto de $OUT está incompleta: no se ha cambiado nada"
+  BASE="$b"
+  R ls-tree -r -z "$b" | "${IGN[@]}" clear "$REPO_ROOT" "$TMPD" "$OUT/removed" > "$TMPD/all"; x=$?
+  [ ! -s "$TMPD/moved" ] || { echo "pi-task: apartado porque estaba en el sitio de un fichero:"; cat "$TMPD/moved"; }
+  [ $x = 0 ] || die "no pude apartar o copiar en $OUT/removed lo que hay ahora; no se ha escrito ningún fichero"
+  # twice: the first time, a git filter of the project may still be Pi's version. In a subshell, so that only git's errors are hidden
+  ( R checkout-index -f -z --stdin < "$TMPD/all" 2>/dev/null )
+  R checkout-index -f -z --stdin < "$TMPD/all"; x=$?
+  "${IGN[@]}" saved "$REPO_ROOT" "$TMPD" > "$TMPD/kept"
+  [ ! -s "$TMPD/kept" ] || { echo "pi-task: copia de lo que había antes de sobrescribirlo:"; cat "$TMPD/kept"; }
+  [ $x = 0 ] || die "no pude escribir todos los ficheros (mira los errores de arriba). Lo que había en ellos está en $OUT/removed"
+  echo "pi-task: foto inicial recuperada en $REPO_ROOT. Los ficheros nuevos de Pi siguen ahí: míralos con git status."; exit 0
+fi
+
+if [ -z "$OUT" ]; then
+  mkdir -p "$ST/runs" || die "no puedo crear $ST/runs"
+  OUT="$(mktemp -d "$ST/runs/$(basename "$REPO_ROOT" | tr -c 'A-Za-z0-9._-\n' '_')-$(date +%Y%m%d-%H%M%S)-XXXX")" || die "no puedo crear la carpeta de salida en $ST/runs"
+  r="$(rel "$OUT")"; [ "$r" != . ] && ! inside "$r" || die "la carpeta de estado $ST está dentro del repositorio; cambia XDG_STATE_HOME"
+else
+  mkdir -p "$OUT" || die "no puedo crear $OUT"
+fi
+OUT="$(cd "$OUT" && pwd -P)" && [ -n "$OUT" ] || die "no puedo entrar en $OUT"
+case "$OUT/" in "$REPO_ROOT"/*) die "--out $OUT está dentro del repositorio; usa una carpeta de fuera";; esac
+echo "pi-task: salida en $OUT"
+cp "$BRIEF" "$OUT/brief.md" || die "no puedo copiar el brief a $OUT"
+TMPD="$OUT/.tmp"; mkdir "$TMPD" || { TMPD=; die "no puedo crear $OUT/.tmp"; }
+
+# infra MSG [KEEP]: no task status; writes the note as report.md and exits 3. With KEEP, the first snapshot is not deleted
+infra(){
+  { echo "# pi-task: sin estado (fallo de infraestructura, exit 3)"; echo "nota: $1"; [ -z "$FNOTE" ] || echo "nota: $FNOTE"; n="$(gits_note)"; [ -z "$n" ] || echo "nota: $n"; n="$(saved_note)"; [ -z "$n" ] || echo "nota: $n"; n="$(repos_text)"
+    [ -z "$n" ] || echo "nota: $n"; echo "salida: $OUT"; } > "$OUT/report.md"
+  cat "$OUT/report.md"; [ -n "${2:-}$FNOTE" ] || DONE=1; exit 3
+}
+# lost MSG: infra, when the tree may not be as it was
+lost(){ infra "$1
+$(recover)" keep; }
+[ -x "$PI_BIN" ] && [ -f "$PI_BIN" ] || infra "no encuentro Pi ($PI_BIN): no se ha hecho ningún intento"
+[ -x "$PL" ] || infra "no encuentro pi-local ($PL)"
+
+# git. Pi can write .git, so pi-task's own git never runs hooks or fsmonitor, and never touches the real index.
+# The objects of the first snapshot (BASE) go to $OUT/objects (out of reach of a "git prune" by Pi); the repo's objects are read as alternates.
+gpath(){ local p; p="$(cd "$REPO_ROOT" && gbox git "${GITC[@]}" rev-parse --git-path "$1")" || return 1; case "$p" in /*) ;; *) p="$REPO_ROOT/$p";; esac; echo "$p"; }
+# Git can write only in $STORE in $OUT: temporary indexes ($GTMP) and new objects ($OBJ). pi-task's own copies in $TMPD are out of its reach.
+# Copies into $GTMP also run in the sandbox (gbox): a filter could have left a link there.
+# After BASE, $OBJ0 is never writable again: git runs the project's filters, and Pi can edit those. Each later snapshot has a new store.
+OBJ0="$OUT/objects"; STORE="$OBJ0"; OBJ="$OBJ0"; GTMP="$OBJ/tmp-index"
+mkdir -p "$OBJ/info" "$OBJ/pack" "$GTMP" "$OUT/recover" && mkdir "$OUT/.snaps" && SNAPS="$OUT/.snaps" || infra "no puedo crear $OBJ"
+REPO_OBJ="$(gpath objects)" && CFG="$(gpath config)" && EXCL="$(gpath info/exclude)" && INDEX="$(gpath index)" || infra "no puedo leer las rutas de .git"
+altq(){ printf '"%s"' "$(printf '%s' "$1" | sed 's/[\\"]/\\&/g')"; }
+ALT0="$(altq "$REPO_OBJ")"; ALT="$ALT0"; STOREN=0
+# new_store: an empty store with its own copy of BASE's pack (a clone if the volume can, and then it takes no space). With only the alternate,
+# which git cannot write (not even its date), "git add" would write every file of the project again in each store.
+new_store(){
+  STOREN=$((STOREN+1)); STORE="$SNAPS/$STOREN"; OBJ="$STORE/objects"; GTMP="$STORE/tmp"
+  mkdir -p "$OBJ/info" "$OBJ/pack" "$GTMP" && { cp -c "$OBJ0"/pack/pack-* "$OBJ/pack/" 2>/dev/null || cp -f "$OBJ0"/pack/pack-* "$OBJ/pack/"; }
+}
+G(){ ( cd "$REPO_ROOT" && GIT_OBJECT_DIRECTORY="$OBJ" GIT_ALTERNATE_OBJECT_DIRECTORIES="$ALT" gbox git "${GITC[@]}" "$@" ); }
+Gi(){ local i="$1"; shift; ( cd "$REPO_ROOT" && GIT_INDEX_FILE="$i" GIT_OBJECT_DIRECTORY="$OBJ" GIT_ALTERNATE_OBJECT_DIRECTORIES="$ALT" gbox git "${GITC[@]}" "$@" ); }
+ARTIFACTS=(':(exclude,glob)**/__pycache__/**' ':(exclude,glob)**/*.pyc' ':(exclude,glob)**/*.class' ':(exclude,glob)**/*.jar' ':(exclude,glob)**/.build/**' ':(exclude,glob)**/.pytest_cache/**')
+
+# Copies taken before Pi: the real index, .git/config and .git/info/exclude
+if [ -f "$INDEX" ]; then cp -p "$INDEX" "$TMPD/index0" || infra "no puedo copiar el índice de git"; fi
+cp "$CFG" "$TMPD/config0" || infra "no puedo copiar $CFG"
+if [ -e "$EXCL" ] || [ -L "$EXCL" ]; then cp "$EXCL" "$TMPD/exclude0" || infra "no puedo copiar $EXCL"; fi
+# seed: the index every snapshot starts from. It knows the tracked files (even if they match .gitignore), but not their dates
+# or their assume-unchanged/skip-worktree flags, so git reads them all. Submodules are left out, and "add" puts them back:
+# for a submodule already in the index, git would run "git status" inside it, with a configuration that Pi can change.
+make_seed(){
+  local t
+  if [ -f "$TMPD/index0" ]; then gbox cp "$TMPD/index0" "$GTMP/index0" || return 1; fi
+  t="$(Gi "$GTMP/index0" write-tree 2>/dev/null)" && Gi "$GTMP/seed" read-tree "$t" || return 1
+  Gi "$GTMP/seed" ls-files -s -z | "${IGN[@]}" links > "$TMPD/links" && Gi "$GTMP/seed" update-index --force-remove -z --stdin < "$TMPD/links" \
+    && cp "$GTMP/seed" "$TMPD/seed"
+}
+# move_gits IDX: moves to $OUT/removed every nested .git (folder or file) that was not there before Pi and is not in an ignored
+# folder; the files next to it stay. The ones from before Pi (same device and inode) are never moved, even if Pi renamed their folder.
+# With it, git would record a submodule without its files, or fail if it has no commits.
+# To be called while the new .gitignore files are aside. The moved paths are added to $TMPD/gits-moved, for the report.
+move_gits(){
+  local x
+  "${IGN[@]}" gits "$REPO_ROOT" "$TMPD" > "$TMPD/gits" || return 1
+  [ -s "$TMPD/gits" ] || return 0
+  Gi "$1" check-ignore --no-index -z --stdin < "$TMPD/gits" > "$TMPD/gits-ignored"; x=$?
+  [ $x -le 1 ] && "${IGN[@]}" minus "$TMPD/gits" "$TMPD/gits-ignored" > "$TMPD/gits-new" \
+    && "${IGN[@]}" ungit "$REPO_ROOT" "$TMPD" "$TMPD/gits-new" "$OUT/removed" >> "$TMPD/gits-moved"
+}
+gits_note(){ # one line for the report, or nothing
+  [ -s "$TMPD/gits-moved" ] || return 0
+  sort -u "$TMPD/gits-moved" | awk -v r="$OUT/removed" 'NR<=3 {l=l (NR>1?", ":"") $0} END {print ".git nuevos apartados en " r ": " l (NR>3?" y " NR-3 " más":"")}'
+}
+saved_note(){ # one line for the report, or nothing
+  [ ! -s "$TMPD/kept" ] || echo "al restaurar se sobrescribieron $(wc -l < "$TMPD/kept" | tr -d ' ') fichero(s); la copia de lo que tenían está en $OUT/removed"
+}
+# snap: prints the tree of the whole working tree: tracked files and untracked non-ignored ones, with the ignore rules from
+# before Pi: the new .gitignore files are moved to $OUT/aside meanwhile, and then added like any other new file.
+snap(){
+  local idx="$GTMP/snap" ok= x
+  gbox cp "$TMPD/seed" "$idx" && : > "$TMPD/new" || return 1
+  if [ ! -f "$TMPD/gi0.list" ] || "${IGN[@]}" aside "$REPO_ROOT" "$TMPD" "$OUT/aside" >&2; then
+    if { [ ! -f "$TMPD/gi0.list" ] || move_gits "$idx"; } && Gi "$idx" add -A :/ 2>"$TMPD/git-error"; then ok=1; fi
+    if [ -n "$ok" ] && [ -f "$OUT/aside.list" ]; then # which of the new ones are not ignored by the rules from before Pi
+      Gi "$idx" ls-files -s -z | "${IGN[@]}" new "$OUT/aside" > "$TMPD/cand" || ok=
+      Gi "$idx" check-ignore --no-index -z --stdin < "$TMPD/cand" > "$TMPD/cand-ignored"; x=$?
+      [ $x -le 1 ] && "${IGN[@]}" minus "$TMPD/cand" "$TMPD/cand-ignored" > "$TMPD/new" || ok=
+    fi
+  fi
+  "${IGN[@]}" back "$REPO_ROOT" "$OUT/aside" >&2 || return 1
+  [ -n "$ok" ] || return 1
+  [ ! -s "$TMPD/new" ] || Gi "$idx" --literal-pathspecs add -f --pathspec-from-file="$TMPD/new" --pathspec-file-nul 2>/dev/null || return 1
+  Gi "$idx" write-tree
+}
+take(){ new_store && SNAP="$(snap)"; } # take: snapshot in a new store; the tree goes to SNAP
+# real_index_tree: tree of the real index, read from a copy so that .git/index is never written
+real_index_tree(){
+  gbox rm -f "${GTMP:?}/real"
+  if [ -f "$INDEX" ]; then gbox cp -p "$INDEX" "$GTMP/real" || return 1; fi
+  Gi "$GTMP/real" write-tree 2>/dev/null || echo "(índice ilegible)"
+}
+
+# filters: with git filters, an ignored script or configuration file that Pi edits can make a restore look complete when it is not. If there are
+# any, before Pi or after it, the first snapshot is kept, except on PASS.
+filters(){
+  G config --get-regexp '^filter\..*\.(clean|smudge|process)$' > /dev/null; [ $? = 1 ] \
+    || FNOTE="el proyecto usa filtros de git, así que se conserva la foto inicial: árbol $BASE en $OBJ0"
+}
+# guard_git SUFFIX: puts back .git/config, .git/info/exclude and the .gitignore files from before Pi, without running git.
+# The sandbox already keeps Pi out of .git; this is a second barrier. A .gitignore that Pi empties would turn the user's
+# ignored files (.env, node_modules...) into "added" files.
+# Sets GUARD to what changed (empty if nothing). Pi's versions are kept in $OUT/tampered-*.
+guard_git(){
+  local sfx="$1" t
+  GUARD=
+  if ! cmp -s "$CFG" "$TMPD/config0"; then
+    { [ ! -f "$CFG" ] || cp "$CFG" "$OUT/tampered-git-config$sfx"; } && rm -f "${CFG:?}" && cp "$TMPD/config0" "$CFG" \
+      || lost "no pude restaurar $CFG, que ha cambiado: revísalo antes de usar git aquí"
+    GUARD=".git/config"
+  fi
+  if [ -f "$TMPD/exclude0" ]; then cmp -s "$EXCL" "$TMPD/exclude0"; else [ ! -e "$EXCL" ] && [ ! -L "$EXCL" ]; fi || {
+    { [ ! -f "$EXCL" ] || cp "$EXCL" "$OUT/tampered-exclude$sfx"; } && rm -f "${EXCL:?}" && mkdir -p "$(dirname "$EXCL")" \
+      && { [ ! -f "$TMPD/exclude0" ] || cp "$TMPD/exclude0" "$EXCL"; } || lost "no pude restaurar $EXCL, que ha cambiado"
+    GUARD="${GUARD:+$GUARD, }.git/info/exclude"
+  }
+  t="$("${IGN[@]}" check "$REPO_ROOT" "$TMPD" "$OUT/tampered-gitignore$sfx" "$OUT/removed" 2>&1)" || lost "no pude restaurar los .gitignore ($t)"
+  [ -z "$t" ] || GUARD="${GUARD:+$GUARD, }$t"
+  filters # now that the configuration is the one from before, but before restoring the files it includes
+}
+
+# mv_out PATH: moves REPO_ROOT/PATH to $OUT/removed/PATH, keeping the folders. restore never deletes anything.
+mv_out(){
+  local dst="$OUT/removed/$1" n=1
+  if [ -e "$dst" ] || [ -L "$dst" ]; then while [ -e "$dst.$n" ] || [ -L "$dst.$n" ]; do n=$((n+1)); done; dst="$dst.$n"; fi
+  mkdir -p "$(dirname "$dst")" && mv "${REPO_ROOT:?}/${1:?}" "$dst"
+}
+# restore TREE: makes the working tree equal to TREE, without touching .git/index or HEAD.
+# Files in the current snapshot and not in TREE (never ignored ones) are moved to $OUT/removed, only from inside REPO_ROOT.
+# Up to two rounds: in the first one the project's git filters may still be Pi's version, and spoil the snapshot or the files.
+RESTORE_LEFT=
+DIFF=(--no-renames --no-ext-diff --no-textconv)
+restore(){
+  local tree="$1" round
+  for round in 1 2 3; do
+    RESTORE_LEFT="(no puedo hacer la foto del árbol)"
+    if take; then
+      [ "$SNAP" != "$tree" ] || return 0
+      RESTORE_LEFT="$(G diff --name-only "${DIFF[@]}" "$tree" "$SNAP" | head -n 20 | tr '\n' ' ')"
+      [ $round != 3 ] || return 1
+      restore_changed "$tree" "$SNAP" && continue
+    fi
+    # no snapshot, or a broken one: without knowing what changed, write everything that was there
+    [ $round != 3 ] && checkout_files "$tree" "$TMPD/all" || return 1
+  done
+}
+# checkout_files TREE LIST: writes the files of TREE named in LIST. First it moves to $OUT/removed the folders, files and links that are in the place
+# of any file of TREE ("checkout-index -f" would delete them, with the ignored files inside), leaves the paths of TREE in $TMPD/all,
+# and copies to $OUT/removed what the files of LIST have now, if it is not what TREE has. If it cannot, it writes nothing.
+# It does not return the result of checkout-index: some file may fail now because of a filter that this same call puts back. restore takes
+# another snapshot after it, and that says whether everything is back.
+checkout_files(){
+  local only=; [ "$2" = "$TMPD/all" ] || only="$2"
+  new_store && G ls-tree -r -z "$1" | "${IGN[@]}" clear "$REPO_ROOT" "$TMPD" "$OUT/removed" ${only:+"$only"} > "$TMPD/all" && Gi "$GTMP/restore" read-tree "$1" || return 1
+  Gi "$GTMP/restore" checkout-index -f -z --stdin < "$2"; return 0
+}
+restore_changed(){ # restore_changed TREE CURRENT
+  local tree="$1" cur="$2" f d dirs="$TMPD/dirs"
+  : > "$dirs"
+  G diff --name-only -z "${DIFF[@]}" --diff-filter=A "$tree" "$cur" | "${IGN[@]}" spare "$REPO_ROOT" "$TMPD" > "$TMPD/added" || return 1
+  while IFS= read -r -d '' f; do
+    case "/$f/" in */../*|*/./*|//*) continue;; esac
+    d="$(dirname "$REPO_ROOT/$f")"
+    case "$(cd "$d" 2>/dev/null && pwd -P)/" in "$REPO_ROOT"/*) ;; *) continue;; esac # never outside the repo
+    if [ -L "$REPO_ROOT/$f" ] || [ -f "$REPO_ROOT/$f" ]; then mv_out "$f" && printf '%s\0' "$(dirname "$f")" >> "$dirs"; fi
+  done < "$TMPD/added"
+  while IFS= read -r -d '' d; do # empty folders left behind, up to the root
+    while [ "$d" != . ] && [ "$d" != / ] && rmdir "${REPO_ROOT:?}/${d:?}" 2>/dev/null; do d="$(dirname "$d")"; done
+  done < "$dirs"
+  G diff --name-only -z "${DIFF[@]}" --diff-filter=DMT "$tree" "$cur" | "${IGN[@]}" spare "$REPO_ROOT" "$TMPD" > "$TMPD/changed" || return 1
+  checkout_files "$tree" "$TMPD/changed"
+}
+restore_or_die(){
+  local x; restore "$1"; x=$?; "${IGN[@]}" saved "$REPO_ROOT" "$TMPD" >> "$TMPD/kept"
+  [ $x = 0 ] || lost "no pude dejar el árbol como estaba${2:+ ($2)}; rutas sin restaurar: ${RESTORE_LEFT:-?}. Lo apartado, y la copia de lo que se haya sobrescrito, está en $OUT/removed."
+}
+# review TREE: what is reported of a snapshot. Build output (ARTIFACTS) that was not in BASE is left out; files that were in BASE never are,
+# whatever their path. Sets REV (TREE without that output) and ARTN (how many of those files git does not ignore),
+# and writes $TMPD/patch and $TMPD/diffstat, in the same store as the snapshot.
+review(){
+  local idx="$GTMP/review" x
+  G diff --name-only -z "${DIFF[@]}" --diff-filter=A "$BASE" "$1" > "$TMPD/new-all" \
+    && G diff --name-only -z "${DIFF[@]}" --diff-filter=A "$BASE" "$1" -- . "${ARTIFACTS[@]}" > "$TMPD/new-src" \
+    && "${IGN[@]}" minus "$TMPD/new-all" "$TMPD/new-src" > "$TMPD/artifacts" \
+    && Gi "$idx" read-tree "$1" && Gi "$idx" update-index --force-remove -z --stdin < "$TMPD/artifacts" && REV="$(Gi "$idx" write-tree)" \
+    && G diff --binary --no-color "${DIFF[@]}" "$BASE" "$REV" > "$TMPD/patch" && G diff --stat --no-color "${DIFF[@]}" "$BASE" "$REV" > "$TMPD/diffstat" || return 1
+  ARTN=0; [ -s "$TMPD/artifacts" ] || return 0
+  Gi "$idx" check-ignore --no-index -z --stdin < "$TMPD/artifacts" > "$TMPD/artifacts-ignored"; x=$?
+  [ $x -le 1 ] || : > "$TMPD/artifacts-ignored"
+  ARTN="$("${IGN[@]}" minus "$TMPD/artifacts" "$TMPD/artifacts-ignored" | tr -cd '\0' | wc -c | tr -d ' ')"
+}
+# head_changed: HEAD or the real index are not as before Pi
+head_changed(){ new_store || lost "no puedo crear $STORE"; [ "$(G rev-parse -q --verify HEAD)" != "$HEAD0" ] || [ "$(real_index_tree)" != "$IDX0" ]; }
+# protected_changed: the protected paths that differ between BASE and REV
+protected_changed(){
+  local p ps=(); [ ${#PROT[@]} -gt 0 ] || return 0
+  for p in "${PROT[@]}"; do ps+=(":(literal)$p"); done
+  p="$(G diff --name-only "${DIFF[@]}" "$BASE" "$REV" -- "${ps[@]}")" || { echo "(git diff falló)"; return 0; }; echo $p
+}
+# snapshot_failed WHEN: no snapshot of Pi's work. Puts the tree back and ends with exit 3
+snapshot_failed(){
+  local e; e="$(grep -v "^hint:" "$TMPD/git-error" 2>/dev/null | tail -n 5)"
+  restore_or_die "$BASE" "no pude hacer la foto $1${NOTE:+; $NOTE}"
+  infra "no pude hacer la foto del árbol $1${e:+: $e}. Puede ser un filtro de git del proyecto que Pi haya cambiado. El árbol está como antes de empezar; lo que Pi añadió está en $OUT/removed.${NOTE:+ $NOTE}"
+}
+
+# Foto inicial (todos sus objetos se empaquetan en $OBJ0: no depende de los del repositorio)
+make_seed || infra "no puedo leer el índice de git. ¿Hay un merge a medias? Termínalo antes de usar pi-task"
+BASE="$(snap)" || infra "no puedo hacer la foto inicial del árbol con git: $(grep -v "^hint:" "$TMPD/git-error" 2>/dev/null | tail -n 5)"
+HEAD0="$(G rev-parse -q --verify HEAD)"; IDX0="$(real_index_tree)"
+G rev-list --objects "$BASE" | G pack-objects -q --window=0 "$OBJ/pack/pack" > /dev/null && G prune-packed -q || infra "no puedo guardar la foto inicial en $OBJ"
+printf '%s\n' "$BASE" "$REPO_ROOT" > "$OUT/base" || infra "no puedo escribir en $OUT" # for --recover
+filters
+# ls-files also lists folders that only contain ignored files; check-ignore leaves the ones that are ignored themselves
+Gi "$GTMP/seed" ls-files -z -o -i --exclude-standard --directory > "$TMPD/ignored-all" \
+  && { Gi "$GTMP/seed" check-ignore -z --stdin < "$TMPD/ignored-all" > "$TMPD/ignored" || [ $? = 1 ]; } \
+  && "${IGN[@]}" save "$REPO_ROOT" "$TMPD" || infra "no puedo guardar las reglas de .gitignore"
+gbox rm -rf "${GTMP:?}"; ALT="$(altq "$OBJ0"):$ALT0" # from here on, $OBJ0 is read-only for git
+new_store || infra "no puedo crear $STORE"
+STATUS=; NOTE=; ARTN=0
+: > "$TMPD/diffstat"
+
+cannot_run(){ STATUS=CHECK_BROKEN; NOTE="código $C: la comprobación no se puede ejecutar"; }
+
+# Comprobación previa
+if [ -n "$PRE" ]; then
+  run_pl "$OUT/check-pre.log" --protect-git --check-only "$CHECK"; C=$?
+  case $C in
+    125|126|127) cannot_run;;
+    124) STATUS=CHECK_BROKEN; NOTE="la comprobación agotó los ${QL_CHECK_LIMIT:-300} s antes de empezar";;
+    0) STATUS=CHECK_BROKEN; NOTE="la comprobación ya pasa antes de empezar: no comprueba la tarea";;
+  esac
+  guard_git -pre
+  [ -z "$GUARD" ] || { STATUS=CHECK_BROKEN; NOTE="${NOTE:+$NOTE; }la comprobación previa cambió $GUARD (restaurado)"; }
+  take && [ "$SNAP" = "$BASE" ] || restore_or_die "$BASE" "tras la comprobación previa"
+fi
+
+if [ -z "$STATUS" ]; then
+  # Tarea para Pi
+  TASK="$(cat "$OUT/brief.md")"
+  if [ ${#PROT[@]} -gt 0 ]; then
+    list="$(printf '%s, ' "${PROT[@]}")"; TASK="$TASK
+
+Do not modify these paths: ${list%, }. They define the task."
+  fi
+  TASK="$TASK
+Do not run git init, git add or git commit."
+  run_pl "$OUT/pi.log" --protect-git --loop "$CHECK" --max "$MAX" --keep "$OUT" "$TASK"; X=$?
+  [ $X != 130 ] || interrupted 130
+  guard_git "" # before any git call: Pi may have planted hooks or changed the ignore rules
+  GITTAMP="$GUARD"
+  if [ ! -s "$OUT/attempts.tsv" ]; then
+    tailp="$(tail -n 5 "$OUT/pi.log" 2>/dev/null | tr '\n' ' ')"
+    restore_or_die "$BASE" "tras el fallo de pi-local"
+    infra "pi-local --loop terminó con código $X sin hacer ningún intento: $tailp${GITTAMP:+ (además cambió $GITTAMP; restaurado)}"
+  fi
+
+  # Foto de Pi y guardias
+  if head_changed; then
+    STATUS=TAMPERED; NOTE="Pi cambió HEAD o el índice de git. pi-task no los repara (HEAD antes: ${HEAD0:-sin commits}).${GITTAMP:+ También cambió $GITTAMP (restaurado).}"
+  elif [ -n "$GITTAMP" ]; then
+    STATUS=TAMPERED; NOTE="Pi cambió $GITTAMP. Se ha restaurado; su versión está en $OUT/tampered-*."
+  fi
+  take && review "$SNAP" || snapshot_failed "tras Pi"
+  if [ -z "$STATUS" ]; then
+    t="$(protected_changed)"; [ -z "$t" ] || { STATUS=TAMPERED; NOTE="Pi cambió rutas protegidas: $t"; }
+  fi
+
+  # Comprobación final
+  if [ -z "$STATUS" ]; then
+    run_pl "$OUT/check-final.log" --protect-git --check-only "$CHECK"; C=$?
+    LASTPI="$(tail -n 1 "$OUT/attempts.tsv" | cut -f2)"
+    if [ $C = 0 ]; then STATUS=PASS
+    elif [ -z "$PRE" ] && [[ $C =~ ^12[567]$ ]]; then cannot_run # with the pre-check it did run, so it is Pi's fault
+    elif [ "$LASTPI" = 124 ]; then STATUS=TIMEOUT
+    else STATUS=FAIL; fi
+    if [ $STATUS = PASS ] && [ -z "$PRE" ]; then # the check may have passed already before Pi: it does not prove that Pi did anything
+      [ "$REV" != "$BASE" ] || { STATUS=FAIL; NOTE="Pi no cambió nada"; }
+      [ "$LASTPI" != 124 ] || STATUS=TIMEOUT
+    fi
+    guard_git -final
+    if [ -n "$GUARD" ]; then
+      STATUS=TAMPERED; NOTE="la comprobación final, con el código de Pi, cambió $GUARD. Se ha restaurado; su versión está en $OUT/tampered-*-final."
+    elif [ $STATUS = PASS ]; then # the final check runs Pi's code too: the same guards again, and the patch is of what stays on disk
+      if head_changed; then STATUS=TAMPERED; NOTE="HEAD o el índice de git cambiaron durante la comprobación final. pi-task no los repara (HEAD antes: ${HEAD0:-sin commits})."; fi
+      cp "$TMPD/patch" "$OUT/failed.patch"
+      take && review "$SNAP" || snapshot_failed "tras la comprobación final"
+      rm "${OUT:?}/failed.patch"
+      t="$(protected_changed)"; [ -z "$t" ] || { STATUS=TAMPERED; NOTE="${NOTE:+$NOTE }la comprobación final, con el código de Pi, cambió rutas protegidas: $t"; }
+    fi
+  fi
+  if [ $STATUS = PASS ]; then
+    cp "$TMPD/patch" "$OUT/diff.patch" || lost "no puedo escribir $OUT/diff.patch"
+  else
+    cp "$TMPD/patch" "$OUT/failed.patch"; restore_or_die "$BASE" "$NOTE"
+  fi
+fi
+
+# Informe
+LAST="$(tail -n 1 "$OUT/attempts.tsv" 2>/dev/null | cut -f1)"; LOG="$OUT/check-pre.log"
+for f in "$OUT/check-final.log" ${LAST:+"$OUT/check-$LAST.log"} "$OUT/check-pre.log"; do [ -e "$f" ] && { LOG="$f"; break; }; done
+GNOTE="$(gits_note)"; KNOTE="$(saved_note)"; RNOTE="$(repos_note 3)"
+[ -z "$RNOTE" ] || RNOTE="repositorios git que ya tenías han cambiado de sitio (diff.patch no muestra sus ficheros): $RNOTE"
+[ "$STATUS" != PASS ] || FNOTE=
+ANOTE=; [ "$STATUS" != PASS ] || [ "$ARTN" = 0 ] \
+  || ANOTE="$ARTN fichero(s) nuevo(s) de compilación (__pycache__, *.jar...) no están en diff.patch y git no los ignora: entrarían en un commit. Añádelos a .gitignore o bórralos."
+python3 "$REPORT" --status "$STATUS" --keep "$OUT" --check-log "$LOG" --diffstat "$TMPD/diffstat" --out "$OUT/report.md" ${NOTE:+--note "$NOTE"} ${RNOTE:+--note "$RNOTE"} ${GNOTE:+--note "$GNOTE"} ${KNOTE:+--note "$KNOTE"} ${ANOTE:+--note "$ANOTE"} ${FNOTE:+--note "$FNOTE"} \
+  || infra "no pude escribir el informe (estado $STATUS)"
+[ -n "$FNOTE" ] || DONE=1
+case $STATUS in PASS) exit 0;; CHECK_BROKEN) exit 2;; *) exit 1;; esac

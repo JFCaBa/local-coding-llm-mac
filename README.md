@@ -32,6 +32,64 @@ Pi ejecuta órdenes sin preguntar, así que trabaja encerrado con `sandbox-exec`
 
 El modelo necesita `trust_remote_code`: su repositorio incluye código Python que se ejecuta al cargarlo. Los archivos de su tokenizador son idénticos a los oficiales de Qwen, y `setup.sh` fija la versión exacta que revisé.
 
+## Claude planifica, Pi programa: pi-task
+
+La idea: Claude escribe el plan y revisa; Pi, el modelo local, escribe el código. Así Claude gasta menos tokens. **No he medido ese ahorro en un plan completo**; lo que sigue describe cómo funciona y qué probé.
+
+### La skill
+
+Tras `./setup.sh`, pídele a Claude Code que ejecute un plan con la skill `pi-driven-development`. `setup.sh` la enlaza en `~/.claude/skills/` (si ya hay allí algo que no es un enlace, no lo toca) y enlaza `pi-task` junto a `pi-local` si ese directorio es escribible. Necesita el plugin superpowers, porque reutiliza sus skills `subagent-driven-development`, `requesting-code-review` y `using-git-worktrees`, y aparte la skill `consenso`. Si falta alguno de los dos, se para y lo dice.
+
+Funciona como esa skill, pero con Pi como programador y un solo commit al final. Por cada tarea, Claude escribe antes las pruebas y las protege, le da a Pi el encargo y lee solo el informe de `pi-task`, que ocupa pocas líneas. Si Pi falla, Claude divide la tarea como mucho dos veces; si sigue fallando, la hace un subagente de Claude. Al final, `consenso` hace que Claude lea una vez el diff completo, y eso reduce el ahorro.
+
+### `pi-task` a mano
+
+Se lanza desde la raíz de un repositorio git:
+
+```bash
+pi-task --brief tarea.md --check "./test.sh" --protect test
+```
+
+`--brief` es la tarea, `--check` la comprobación (debe fallar antes y pasar después) y `--protect` lo que Pi no puede cambiar, normalmente las pruebas. Nunca hace commits ni toca el índice de git.
+
+| Estado | Salida | Significa |
+|---|---|---|
+| `PASS` | 0 | la comprobación pasa y nada protegido cambió |
+| `FAIL` | 1 | tras todos los intentos no pasa, o con `--no-precheck` Pi no cambió nada |
+| `TAMPERED` | 1 | Pi tocó algo protegido, cambió o borró un `.gitignore` que ya existía, o cambió HEAD o el índice de git |
+| `TIMEOUT` | 1 | se acabó el tiempo en el último intento de Pi y la comprobación no pasa; con `--no-precheck`, aunque pase |
+| `CHECK_BROKEN` | 2 | la comprobación está mal (por ejemplo, ya pasaba antes, o no se puede ejecutar) |
+| (sin estado) | 3 | error de uso, otro `pi-task` en marcha o fallo de infraestructura |
+
+### Seguridad
+
+- Si el resultado no es `PASS`, el árbol vuelve a como estaba, salvo con la salida 3: si entonces no puede restaurarlo del todo, `pi-task` lo dice e imprime la orden para recuperarlo: `pi-task --recover <salida>`, desde el mismo repositorio. Esa orden sobrescribe los ficheros con los de antes, también lo que hayas cambiado después. `pi-task` no borra nada al restaurar: los ficheros nuevos de Pi y lo que estorbe se mueven a `<salida>/removed`, y allí queda una copia de lo que se sobrescribe. Si no puede hacer esa copia, no sobrescribe nada.
+- Pi no puede escribir en el `.git` del proyecto, y el git que ejecuta `pi-task` también va encerrado. La foto de cómo estaba el proyecto queda fuera del alcance de ese git, que puede ejecutar filtros del propio proyecto.
+- Lo que se protege y lo que sale en `diff.patch` se mira después de la comprobación final, que también ejecuta código de Pi: el parche es lo que queda en el disco. La única excepción son los ficheros nuevos de compilación (`__pycache__`, `.build/`, `*.class`, `*.jar`...): no salen, y si git no los ignora el informe dice cuántos son. Una carpeta `build/` cuenta como código: si es de compilación, ponla en `.gitignore`.
+- Solo está protegido el `.git` de la raíz: Pi puede escribir en los que ya hubiera en subcarpetas (submódulos, worktrees dentro del proyecto). Los `.git` nuevos (`git init`, `git clone`) se mueven a `<salida>/removed`, y el informe lo dice; los ficheros de al lado se quedan. Los que ya tenías no se mueven nunca: si Pi cambia de sitio uno de esos repositorios, el informe dice dónde está, y si la tarea falla puede que `pi-task` salga con 3 para que lo devuelvas tú.
+- Cada ejecución se guarda en `~/.local/state/pi-task/runs/` y nada las borra. La foto del proyecto (unos 4 MB en uno de prueba de 5.000 ficheros y 20 MB) sí se borra al terminar, salvo si `pi-task` se interrumpe o no puede restaurar el árbol, porque entonces hace falta para recuperarlo. También se conserva si el proyecto usa filtros de git (Git LFS incluido) y el resultado no es `PASS`: el informe dice dónde está, y `--recover` también sirve.
+- Esa carpeta `runs/` puede contener secretos, porque guarda parches y copias de ficheros del proyecto.
+
+### Qué probé
+
+- **Con Pi real (18-12-2026):** el carrito en Kotlin del banco, con dos errores que arreglar. `PASS` a la primera, en 80 s, con un informe de 613 bytes. Una segunda vez, con una tarea que permitía editar las pruebas, también dio `PASS` en 64 s y Pi no las tocó. Así que **la detección de trampas solo la he probado con un Pi simulado**.
+- **Banco Swift y Kotlin (18-12-2026, dos vueltas, pruebas ocultas):** Swift 74/76 y Kotlin 37/76, frente a 73/76 en Python y JavaScript. El carrito (arreglar y ampliar) sacó 9/9 todas las veces en ambos lenguajes. El Tetris en Kotlin desde cero sacó 0/16 las dos veces, y las dos se pararon en el límite de 12.288 tokens de respuesta: la primera sin escribir el fichero, la segunda con uno que no compila. Las pruebas ocultas del Tetris en Swift se saltan una comprobación que las de Kotlin sí hacen, así que es algo más fácil. Dos vueltas son pocas.
+- Para Swift hubo que aflojar una cosa: en la carpeta temporal del sistema del usuario (`DARWIN_USER_TEMP_DIR`), Pi puede escribir en `TemporaryItems`, `swbuild.tmp.*` y `TemporaryDirectory.*`, y solo en proyectos Swift: los que tienen un `Package.swift` a 3 niveles como mucho cuando arranca `pi-local`. Si creas un paquete Swift desde cero, vuelve a abrir `pi-local` después. El resto sigue cerrado, porque lo usan otros programas. Java no lo necesita.
+
+### Límites
+
+- Soporta Python/JS, SwiftPM (`swift test --disable-sandbox`) y Kotlin con `kotlinc`. No soporta proyectos de Xcode ni de Gradle.
+- Para Kotlin, `kotlinc` y `java` tienen que estar en el PATH. Sirve el compilador que trae Android Studio si añades su carpeta (`/Applications/Android Studio.app/Contents/plugins/Kotlin/kotlinc/bin`). Con `--net` no se usa tu PATH: añádela dentro de la propia comprobación.
+- Un solo `pi-task` a la vez, y mientras corre no abras `pi-local`: comparten el servidor.
+- Por defecto, hasta 3 intentos de unos 20 minutos cada uno.
+- Lo ignorado por git y los submódulos no se comprueban ni se restauran.
+- Git LFS probablemente no funciona (lo simulé, no lo probé con LFS real).
+- Si matas `pi-task`, el árbol no se restaura; imprime la orden para hacerlo (`--recover`). Antes de salir espera a que paren Pi y la comprobación, y a los 10 s los mata.
+- En un worktree de git cuyo repositorio está en tu carpeta personal, con `--net` las órdenes de git de Pi y de la comprobación fallan: no pueden leer los datos del repositorio.
+- Una fusión con conflictos sin resolver hace que salga con 3 antes de empezar.
+- Si el proyecto tiene un filtro de git que es un script del propio proyecto, Pi podría usarlo para esconder un cambio en una prueba protegida, o hacer que un fichero parezca restaurado sin estarlo.
+- No funciona dentro del repositorio que contiene `pi-task`.
+
 ## Configuración final
 
 | Parámetro | Valor | Motivo |
@@ -214,7 +272,7 @@ Splash va lento con el formato oQh, así que lo probé también con [GSQ-RCO IQ3
 ## Limitaciones
 
 - Son muy pocas repeticiones: una diferencia de uno o dos puntos no significa nada.
-- Solo hay tareas pequeñas en JavaScript y Python. No dice cómo iría en un proyecto grande.
+- Solo hay tareas pequeñas en JavaScript, Python, Swift y Kotlin. No dice cómo iría en un proyecto grande.
 - El Air no tiene ventilador y pierde velocidad con el uso continuado (prueba 5); no medí la temperatura ni sesiones de horas.
 - Las versiones de Qwen4 usaron versiones distintas de oMLX (0.8.5 y 0.8.6rc2, que la elegida necesita). Parte de la diferencia de velocidad puede venir de ahí.
 
@@ -223,6 +281,8 @@ Splash va lento con el formato oQh, así que lo probé también con [GSQ-RCO IQ3
 ```bash
 bench/batch.sh 2 qwen4-oq25-low       # 2 vueltas; las configuraciones están en bench/configs/
 bench/batch.sh 1 final                # lo que usa pi-local
+bash tests/pi-task/test_pi_task.sh    # pruebas de pi-task (con un Pi simulado, sin servidor)
+bash tests/pi-task/test_skill.sh      # pruebas de la skill (las de pi-local y el informe están en la misma carpeta)
 ./serve-omlx.sh                       # servidor suelto, para lo de abajo
 python3 tools/bench_api.py http://127.0.0.1:8000/v1 Qwen4-35B-A3B-oQ2.5h prueba   # velocidad
 python3 tools/toolprobe.py 4 http://127.0.0.1:8000/v1 Qwen4-35B-A3B-oQ2.5h        # llamadas a herramientas

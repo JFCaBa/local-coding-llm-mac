@@ -30,4 +30,17 @@ have = json.load(open("omlx-base/model_settings.json"))["models"].get(sys.argv[1
 if any(have.get(k) != v for k, v in want.items()):
     sys.exit("Your omlx-base/model_settings.json is from an older install and does not compress the conversation, so pi-local's context will not fit.\nCopy the four turboquant lines from config/model_settings.json into its Qwen4 entry, then run setup.sh again.")
 PY
+# Links the Claude Code skill, and pi-task next to the pi-local that is in the PATH (if there is one). Never replaces real files.
+link_pi_task(){
+  local sk="$HOME/.claude/skills/pi-driven-development" d
+  mkdir -p "$HOME/.claude/skills"
+  if [ -e "$sk" ] && [ ! -L "$sk" ]; then echo "Ya existe $sk y no es un enlace: no lo cambio."
+  else ln -sfn "$PWD/skills/pi-driven-development" "$sk"; fi
+  if d="$(command -v pi-local)" && d="$(cd "$(dirname "$d")" && pwd -P)"; then
+    [ "$d" != "$(pwd -P)" ] || return 0
+    if [ -w "$d" ] && { [ -L "$d/pi-task" ] || [ ! -e "$d/pi-task" ]; }; then ln -sfn "$PWD/pi-task" "$d/pi-task"; return 0; fi
+  fi
+  echo "La skill pi-driven-development funciona igualmente. Solo si quieres usar pi-task a mano, añade esta carpeta al PATH: $PWD"
+}
+link_pi_task
 echo "Done. Go to a project folder and run: $PWD/pi-local"

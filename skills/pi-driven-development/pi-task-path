@@ -1,0 +1,7 @@
+#!/bin/bash
+# pi-task-path: prints the path of pi-task: the one in the PATH or, if there is none, the one in the repository this skill lives in.
+set -u
+p="$(command -v pi-task)" && [ -f "$p" ] && [ -x "$p" ] && { echo "$p"; exit 0; }
+d="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd -P)" && p="$d/pi-task"
+[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; exit 0; }
+echo "pi-task-path: pi-task is not in the PATH nor at $p" >&2; exit 1

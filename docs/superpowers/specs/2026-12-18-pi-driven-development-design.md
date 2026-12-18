@@ -19,7 +19,7 @@ Una forma de ejecutar planes de superpowers en la que **Claude planifica y revis
 | Kotlin | 18/18 | 0/32 | 19/26 | 37/76 |
 
 - Pi es fiable en tareas acotadas con pruebas que las comprueban.
-- Falla sobre todo al escribir un módulo entero de golpe. En el Tetris de Kotlin agotó el límite de 12.288 tokens de respuesta mientras razonaba (`stopReason: length`).
+- Falla sobre todo al escribir un módulo entero de golpe. En el Tetris de Kotlin las dos vueltas pararon en el límite de 12.288 tokens de respuesta (`stopReason: length`): la primera no escribió el fichero y la segunda dejó uno que no compila.
 - Las tareas de Swift tardan: hasta 15 minutos, con el límite de `pi-local --loop` en 900 s por intento.
 - Solo hay sitio para un Pi a la vez: un servidor oMLX, unos 15 GB de RAM.
 
