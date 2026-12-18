@@ -90,3 +90,15 @@ hora	rep	tarea	config	ocultos	seg	salida	pasos	tok_out	ctx_max	fin	nota
 21:26	2	cart	final-4bits	9/9	46	0	6	1167	4453	stop	
 21:37	2	tetris	final-4bits	14/16	623	0	4	17698	20448	length	
 21:46	2	cron	final-4bits	12/13	527	0	7	18877	20560	stop	
+00:52	1	cart-kt	final	9/9	81	0	7	1884	5623	stop	
+00:57	1	tetris-kt	final	0/16	311	0	2	12359	15497	length	
+01:06	1	cron-kt	final	12/13	558	0	20	18675	25517	stop	
+01:07	2	cart-kt	final	9/9	60	0	7	1691	5354	stop	
+01:15	2	tetris-kt	final	0/16	481	0	4	16859	20088	length	
+01:22	2	cron-kt	final	7/13	378	0	12	13232	17168	stop	
+02:17	1	cart-swift	final	9/9	94	0	9	1881	7269	stop	
+02:32	1	tetris-swift	final	16/16	900	timeout	11	30667	35358	toolUse	
+02:48	1	cron-swift	final	13/13	900	timeout	18	30311	38777	toolUse	
+02:49	2	cart-swift	final	9/9	71	0	6	1575	6414	stop	
+03:01	2	tetris-swift	final	14/16	723	0	6	26003	29106	length	
+03:12	2	cron-swift	final	13/13	605	0	18	19114	29464	stop	

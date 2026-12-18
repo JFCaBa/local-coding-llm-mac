@@ -1,0 +1,6 @@
+(version 1)
+; pi-local --net --protect-git (used by pi-task --net): the normal profile, but the project's .git is read-only.
+; Without this, Pi could plant git configuration that runs code outside the sandbox the next time someone uses git here.
+(import (string-append (param "LAB") "/config/sandbox-net.sb"))
+; last rule wins. It covers .git as a folder and as a file (worktrees), and also renaming it or hard-linking its files
+(deny file-write* (subpath (string-append (param "RUN") "/.git")))

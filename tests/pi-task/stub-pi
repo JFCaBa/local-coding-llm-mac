@@ -1,0 +1,6 @@
+#!/bin/bash
+# Fake Pi for tests: same arguments as Pi, runs "bash $STUB_SCRIPT" in the current folder
+# and writes a fake session to --session-dir.
+SD=; while [ $# -gt 0 ]; do case "$1" in --session-dir) SD="$2"; shift 2;; *) shift;; esac; done
+[ -z "$SD" ] || printf '{"type":"message","message":{"role":"assistant","stopReason":"%s"}}\n' "${STUB_STOP:-stop}" >> "$SD/s.jsonl"
+[ -z "$STUB_SCRIPT" ] || bash "$STUB_SCRIPT"

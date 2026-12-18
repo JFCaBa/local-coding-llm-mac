@@ -2,6 +2,11 @@
 (allow default)
 (deny file-write*)
 (allow file-write* (subpath (param "RUN")) (subpath "/dev") (subpath (param "TMP")))
+; the user's system temp folder (SYSTMP) is closed: other programs use it, and its xcrun_db tells /usr/bin/git, swift, python3... which
+; program to run. pi-local gives SYSTMP only in Swift projects, and then only what Swift creates there even with TMPDIR set is open
+(if (param "SYSTMP")
+  (allow file-write* (require-all (subpath (param "SYSTMP"))
+    (regex #"^/private/var/folders/[^/]+/[^/]+/T/(TemporaryItems(/|$)|swbuild\.tmp\.|TemporaryDirectory\.)"))))
 (deny network-outbound)
 (allow network-outbound (remote ip "localhost:*"))
 ; Pi's folder: only its state. Its instructions and settings are read-only, so nothing that runs here can change later sessions

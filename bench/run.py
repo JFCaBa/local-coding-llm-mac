@@ -1,20 +1,34 @@
 # params benchmark: run.py <reps> <config,...> [first_rep]; hidden tests decide; results in bench/results.tsv
-import sys,os,json,shutil,subprocess as sp,time,re,signal
+import glob,sys,os,json,shutil,subprocess as sp,time,re,signal
 B=os.path.dirname(os.path.abspath(__file__));L=os.path.dirname(B);T=B+"/tasks";reps=int(sys.argv[1]);cfgs=sys.argv[2].split(",");r0=int(sys.argv[3]) if len(sys.argv)>3 else 1
 def agent(c):  # Pi folder for this configuration: bench/configs/<c>.json + the shared AGENTS.md ("final" = pi-home, what pi-local uses)
     if c=="final": return L+"/pi-home"
     d=f"{B}/.agents/{c}";os.makedirs(d,exist_ok=True);shutil.copy(f"{B}/configs/{c}.json",d+"/models.json");shutil.copy(L+"/pi-home/AGENTS.md",d);return d
 HID={"cart":"test_hidden.py","cron":"test_hidden.py","tetris":"hidden.test.js"}
+SWIFT_MOD={"cart-swift":"Shop","tetris-swift":"TetrisEngine","cron-swift":"CronKit"}  # Swift package module per task
 def grade(task,w):
-    g=w+"-grade";shutil.rmtree(g,ignore_errors=True);shutil.copytree(w,g,ignore=shutil.ignore_patterns("node_modules"))
-    h=f"{T}/{task}/hidden/"+HID[task];shutil.copy(h,g+("/tests" if task=="cart" else ""))
-    cmd={"cart":["python3","-m","unittest","-v","tests.test_hidden"],"cron":["python3","-m","unittest","-v","test_hidden"],"tetris":["node","--test","--test-reporter=tap","hidden.test.js"]}[task]
-    n=len(re.findall(r"def test_|^t\(",open(h).read(),re.M))
-    try:o=sp.run(["sandbox-exec","-D","RUN="+g,"-D","AGENT="+g,"-D","TMP="+g,"-D","LAB="+L,"-f",L+"/config/sandbox.sb"]+cmd,cwd=g,capture_output=True,text=True,timeout=60);o=o.stdout+o.stderr
+    g=w+"-grade";shutil.rmtree(g,ignore_errors=True);shutil.copytree(w,g,ignore=shutil.ignore_patterns("node_modules",".build","build"))
+    if task.endswith("-kt"):  # src/ + the hidden file, without the model's own tests
+        h=f"{T}/{task}/hidden/HiddenTest.kt";shutil.copy(h,g);n=len(re.findall(r'^ *t\("',open(h).read(),re.M));pat=r"^PASS ";lim=300
+        cmd=["bash","-c","kotlinc src HiddenTest.kt -include-runtime -nowarn -d hidden.jar && java -cp hidden.jar HiddenTestKt"]
+    elif task.endswith("-swift"):
+        h=f"{T}/{task}/hidden/HiddenTests.swift";d=f"{g}/Tests/{SWIFT_MOD[task]}Tests"
+        for f in glob.glob(d+"/**/*.swift",recursive=True): os.remove(f)  # like Kotlin: the model's own tests do not count, even if they do not compile
+        os.makedirs(d,exist_ok=True);shutil.copy(h,d)
+        n=len(re.findall(r"func test",open(h).read()));lim=300
+        pat=r"^Test Case '-\[\w+\.HiddenTests test\w+\]' passed";cmd=["swift","test","--disable-sandbox","--filter","HiddenTests"]
+    else:
+        h=f"{T}/{task}/hidden/"+HID[task];shutil.copy(h,g+("/tests" if task=="cart" else ""));lim=60
+        cmd={"cart":["python3","-m","unittest","-v","tests.test_hidden"],"cron":["python3","-m","unittest","-v","test_hidden"],"tetris":["node","--test","--test-reporter=tap","hidden.test.js"]}[task]
+        n=len(re.findall(r"def test_|^t\(",open(h).read(),re.M));pat=r"\.\.\. ok$|^ok \d+ "
+    st=os.path.realpath(sp.run(["getconf","DARWIN_USER_TEMP_DIR"],capture_output=True,text=True).stdout.strip())
+    swift=["-D","SYSTMP="+st] if any(glob.glob(f"{g}/{p}Package.swift") for p in ("","*/","*/*/")) else []  # same condition as pi-local
+    try:o=sp.run(["sandbox-exec","-D","RUN="+g,"-D","AGENT="+g,"-D","TMP="+g,*swift,"-D","LAB="+L,"-f",L+"/config/sandbox.sb"]+cmd,cwd=g,capture_output=True,text=True,timeout=lim,env={**os.environ,"TMPDIR":g,"CLANG_MODULE_CACHE_PATH":g+"/.clang-module-cache"});o=o.stdout+o.stderr
     except sp.TimeoutExpired:o=""
-    return len(re.findall(r"\.\.\. ok$|^ok \d+ ",o,re.M)),n
+    open(g+".log","w").write(o)
+    return len(re.findall(pat,o,re.M)),n
 for r in range(r0,r0+reps):
-  for task in os.environ.get("TASKS","cart,tetris,cron").split(","):
+  for task in os.environ.get("TASKS","cart,tetris,cron").split(","):  # also cart-kt, tetris-swift...
     for c in cfgs:
      if any(l.split("\t")[1:4]==[str(r),task,c] for l in open(B+"/results.tsv")): continue  # already done: resume
      for attempt in(1,2):
