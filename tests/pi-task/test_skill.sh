@@ -90,8 +90,16 @@ test_stops_without_consenso(){ grep -qE '`consenso` skill is not available.*stop
 test_claude_report_file(){ # both the implementer and the reviewer get the path
   local n; n="$(grep -c '\[REPORT_FILE\].*task-N-report.md' "$MD")"; assert_eq "$n" 2 "lines that name the report file"
 }
+test_small_changes_reviewed_once(){ # deferring a review is only safe if the final one is told about it
+  local n; n="$(grep -c 'review deferred to final' "$MD")"; assert_eq "$n" 2 "where it is deferred and where it is picked up" || return 1
+  grep -q 'at most 30 changed lines in at most 2 files.*tests aside.*authentication, secrets, permissions, payments, concurrency or data deletion' "$MD" || { echo "    FAIL: limits"; return 1; }
+  [ "$(line 'review deferred to final')" -lt "$(line '^## Final')" ] && awk '/^## Final/ {on=1} on' "$MD" | grep -q 'spec verdict per task' || { echo "    FAIL: the final review does not cover them"; return 1; }
+}
+test_tiny_tasks(){
+  grep -q 'Tiny tasks.*guide.*yourself' "$MD" && grep -q '^## Tiny tasks: not for Pi' "$SK/pi-brief-guide.md" && awk '/^## Tiny/ {on=1} /^## Brief/ {on=0} on' "$SK/pi-brief-guide.md" | grep -q 'scripts/task-brief' && [ "$(line 'executing-plans')" -lt "$(line '^## Per task')" ] || { echo "    FAIL: rule or guide missing"; return 1; }
+}
 test_short_and_portable(){
-  local n; n=$(wc -w < "$MD"); [ "$n" -le 2200 ] || { echo "    FAIL: SKILL.md has $n words"; return 1; }
+  local n; n=$(wc -w < "$MD"); [ "$n" -le 2350 ] || { echo "    FAIL: SKILL.md has $n words"; return 1; }
   ! grep -nE '/Users/|local-coding-llm-mac|superpowers/[0-9]' -r "$SK" || { echo "    FAIL: hardcoded path"; return 1; }
 }
 

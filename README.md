@@ -38,9 +38,9 @@ La idea: Claude escribe el plan y revisa; Pi, el modelo local, escribe el códig
 
 ### La skill
 
-Tras `./setup.sh`, pídele a Claude Code que ejecute un plan con la skill `pi-driven-development`. `setup.sh` la enlaza en `~/.claude/skills/` (si ya hay allí algo que no es un enlace, no lo toca) y enlaza `pi-task` junto a `pi-local` si ese directorio es escribible. Necesita el plugin superpowers, porque reutiliza sus skills `subagent-driven-development`, `requesting-code-review` y `using-git-worktrees`, y aparte la skill `consenso`. Si falta alguno de los dos, se para y lo dice.
+Tras `./setup.sh`, pídele a Claude Code que ejecute un plan con la skill `pi-driven-development`. `setup.sh` la enlaza en `~/.claude/skills/` (si ya hay allí algo que no es un enlace, no lo toca) y enlaza `pi-task` junto a `pi-local` si ese directorio es escribible. Necesita el plugin superpowers, porque reutiliza sus skills `subagent-driven-development`, `requesting-code-review` y `using-git-worktrees` (y `executing-plans` si casi todas las tareas son muy pequeñas), y aparte la skill `consenso`. Si falta alguno de los dos, se para y lo dice.
 
-Funciona como esa skill, pero con Pi como programador y un solo commit al final. Por cada tarea, Claude escribe antes las pruebas y las protege, le da a Pi el encargo y lee solo el informe de `pi-task`, que ocupa pocas líneas. Si Pi falla, Claude divide la tarea como mucho dos veces; si sigue fallando, la hace un subagente de Claude. Al final, `consenso` hace que Claude lea una vez el diff completo, y eso reduce el ahorro.
+Funciona como esa skill, pero con Pi como programador y un solo commit al final. Los cambios de unas 10 líneas o menos los hace Claude directamente, porque encargarlos y revisarlos cuesta más tokens que hacerlos. En las demás tareas, Claude escribe antes las pruebas y las protege, le da a Pi el encargo y lee solo el informe de `pi-task`, que ocupa pocas líneas. Si Pi falla, Claude divide la tarea como mucho dos veces; si sigue fallando, la hace un subagente de Claude. Los cambios pequeños y sin riesgo (hasta 30 líneas en 2 ficheros) no se revisan uno a uno, sino todos juntos en la revisión final. Además, `consenso` hace que Claude lea una vez el diff completo, y eso reduce el ahorro.
 
 ### `pi-task` a mano
 

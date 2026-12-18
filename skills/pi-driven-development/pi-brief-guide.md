@@ -17,6 +17,14 @@ Pi is reliable in narrow tasks with tests. It fails when it has to write a whole
 - If the last stop was `length`, the next pieces must ask for much less code each.
 - Design decisions, or changes across many files: Claude, not Pi.
 
+## Tiny tasks: not for Pi
+
+A task is tiny if you can already say exactly what to change and it is about 10 lines or fewer, tests aside. Its brief, run and review cost more tokens than the edit, so make it yourself:
+1. `bash "$SDD/scripts/task-brief" PLAN_FILE N`: the reviewer needs it.
+2. Write the test and see it fail. Then append `Task N: launched — TASK_BASE <output of snap.sh> — claude (tiny)` to the ledger.
+3. Make the edit and run the check.
+4. Go to **Review** in `SKILL.md`. There is no `report.md`: count the lines with `git diff --stat <TASK_BASE> "$(bash "$WS/snap.sh")"`. If it needs its own review, fill in the files as for a Claude subagent; you write `$WS/task-N-report.md`, in two lines.
+
 ## Brief
 
 `task-N-pi.md` is a short header followed by the plan's task, in English:

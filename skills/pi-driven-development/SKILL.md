@@ -34,7 +34,7 @@ Shell variables do not survive between Bash calls: set `PT`, `WS`, `SDD` and `OU
    echo "$t"
    SNAP
    ```
-6. Read the plan and its spec once. If the plan has not been through the `consenso` skill, do that now and finish with it before step 7, because it may edit the plan. Run the scan in `$SDD/references/preflight.md`.
+6. Read the plan and its spec once. If the plan has not been through the `consenso` skill, do that now and finish with it before step 7, because it may edit the plan. If most tasks are tiny (about 10 lines or fewer, tests aside), this skill saves nothing: say so, delete `$WS` and use superpowers:executing-plans instead, unless the user asked for Pi knowing it. Run the scan in `$SDD/references/preflight.md`.
 7. **The user's own changes.** Append `git status --short` and `PLAN_BASE <output of bash "$WS/snap.sh">` to the ledger, before you change anything else. From here on do not edit the plan or the spec, not even checkboxes. Tell the user, in one message: which files already had changes (they stay out of the commit), and not to edit this checkout or use git in it while a task runs, because a failed task puts every file back as it was, their edits included.
 8. Build output (`__pycache__/`, `.build/`, `build/`, `node_modules/`...) must be git-ignored, or it ends up in the commit. Add what is missing to `.gitignore`. If such output was already there, untracked, take PLAN_BASE again now, and add `.gitignore` by hand to the final commit. Install dependencies yourself: Pi has no network.
 9. If the project has tests, check that they pass inside Pi's sandbox. If they fail here, Pi can never pass. Bash timeout: 330000 ms.
@@ -46,7 +46,7 @@ Shell variables do not survive between Bash calls: set `PT`, `WS`, `SDD` and `OU
 
 ## Per task
 
-**Design work and tasks that touch many files** go to a Claude subagent (**Claude as implementer**, below). Everything else goes to Pi. If a plan task is too big for the guide, split it before launching; that is not a split round.
+**Design work and tasks that touch many files** go to a Claude subagent (**Claude as implementer**, below). **Tiny tasks** (see the guide) you do yourself. Everything else goes to Pi. If a plan task is too big for the guide, split it before launching; that is not a split round.
 
 1. **Tests first.** The task's tests must be in the repository before launch. If the plan has their code, copy it into place; if it has none, write them. They go in `--protect`.
 2. **Brief.** `bash "$SDD/scripts/task-brief" PLAN_FILE N` writes `$WS/task-N-brief.md`. Put a header on it, as the guide says, in `$WS/task-N-pi.md`.
@@ -79,7 +79,9 @@ Shell variables do not survive between Bash calls: set `PT`, `WS`, `SDD` and `OU
 
 ### Review
 
-Dispatch a subagent with `$SDD/task-reviewer-prompt.md` and an explicit `model`, the cheapest that can do it: `haiku` for a small diff in one file, `sonnet` for the rest. That template expects commits and there are none, so fill it in like this:
+**Small changes wait for the final review**: if Pi passed at the first launch, or it was a tiny task; it has at most 30 changed lines in at most 2 files (see `report.md` or, if tiny, the guide), your tests aside; and it does not touch authentication, secrets, permissions, payments, concurrency or data deletion, nor interfaces that later tasks use. Append `Task N: complete (review deferred to final) — tests: <paths>`. Review every other task now.
+
+Dispatch a subagent with `$SDD/task-reviewer-prompt.md` and `model: sonnet`. It expects commits and there are none, so fill it in like this:
 
 - `[BRIEF_FILE]`: `$WS/task-N-pi.md`. If the task was split or Claude did any of it, `$WS/task-N-brief.md`.
 - `[REPORT_FILE]`: `$OUT/report.md` for what Pi did (all of them if split), `$WS/task-N-report.md` for what a Claude subagent did. If there are both, list both and say who did what. Only for Pi's, add: "pi-task wrote this report, not the implementer, a local model. The test evidence is its status and the check output: the check failed before the task and passes after it. Do not open the session or pi.log."
@@ -108,7 +110,7 @@ Then review as above.
 
 1. `bash "$WS/snap.sh" PLAN_BASE "$WS/final.diff"`: the whole plan, untracked files included, without the user's earlier changes.
 2. Run the project's whole test suite with the command of Setup 9.
-3. Whole-branch review as in `$SDD/references/final-review.md`, but do not run `review-package` (it needs commits). In `$SDD/../requesting-code-review/code-reviewer.md`, replace the "Git Range to Review" section with: "There are no commits. The whole change is in <WS>/final.diff; read it, do not look for a commit range." For its single fix wave, take a tree before it; the re-review gets the `snap.sh` diff from that tree.
+3. Whole-branch review as in `$SDD/references/final-review.md`, but do not run `review-package` (it needs commits). In `$SDD/../requesting-code-review/code-reviewer.md`, replace the "Git Range to Review" section with: "There are no commits. The whole change is in <WS>/final.diff; read it, do not look for a commit range." For tasks with `review deferred to final`, add: "Nobody reviewed these tasks. Check each against its brief and tests and give a spec verdict per task: <each `task-N-brief.md` and its test files>." Without those verdicts the review is not done. For its single fix wave, take a tree before it; the re-review gets the `snap.sh` diff from that tree.
 4. Run step 1 again and then the `consenso` skill with `--diff "$WS/final.diff"`. Its default, `git diff HEAD`, misses new files and includes the user's changes. Apply what is agreed and repeat the tests.
 5. **One commit.** Take the last tree (`bash "$WS/snap.sh"`, NOW below) and stage only the plan's changes:
 
@@ -145,7 +147,7 @@ Read `$SDD/references/resuming.md` and the ledger. If it has no PLAN_BASE, conti
 | Excuse | Reality |
 |---|---|
 | "I'll read pi.log to understand the failure" | It spends the tokens this saves. Split the task. |
-| "It's small, I'll fix it myself" | Only after two split rounds, and then a subagent does it. |
+| "Pi failed and it's small, I'll fix it myself" | Only after two split rounds, and then a subagent does it. Tiny is decided before launching. |
 | "Pi says it passes" | Only pi-task's status counts. |
 | "I'll write the next tests while Pi works" | A failure would remove them. Draft them in `$WS`. |
 | "I'll commit this task to be safe" | One commit, at the end, after consenso. |
