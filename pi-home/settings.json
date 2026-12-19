@@ -1,1 +1,1 @@
-{ "compaction": { "enabled": true, "reserveTokens": 12288, "keepRecentTokens": 10000 } }
+{"defaultThinkingLevel": "low", "compaction": {"enabled": true, "reserveTokens": 12288, "keepRecentTokens": 10000}}
