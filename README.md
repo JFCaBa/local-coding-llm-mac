@@ -14,7 +14,7 @@ Pruebas hechas del 15 al 18 de diciembre de 2026 para encontrar la mejor forma d
 
 ## Instalar y usar
 
-Hacen falta un Mac con Apple Silicon y 24 GB, unos 34 GB libres durante la instalación, Google Chrome, y `brew install uv node`.
+Hacen falta un Mac con Apple Silicon y 24 GB, unos 34 GB libres durante la instalación, Google Chrome, y `brew install uv node fd ripgrep`.
 
 ```bash
 ./setup.sh                      # instala todo dentro de esta carpeta y descarga el modelo

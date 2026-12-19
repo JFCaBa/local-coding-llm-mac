@@ -1,8 +1,8 @@
 #!/bin/bash
 # Installs everything inside this folder: oMLX, Pi, the web page checker and Qwen4 (about 28 GB; 34 GB while it installs).
-# Needs uv and Node (brew install uv node) and Google Chrome.
+# Needs uv, Node, fd and ripgrep (brew install uv node fd ripgrep) and Google Chrome. Pi searches files with fd and rg, and pi-local does not let it download them.
 set -e; cd "$(dirname "$0")"
-command -v uv >/dev/null && command -v node >/dev/null || { echo "Install them first: brew install uv node"; exit 1; }
+for c in uv node fd rg; do command -v $c >/dev/null || { echo "$c is missing. Install them first: brew install uv node fd ripgrep"; exit 1; }; done
 uv venv --allow-existing --python 3.12 omlx-venv
 uv pip install --python omlx-venv/bin/python -c config/constraints.txt "omlx[grammar] @ https://github.com/jundot/omlx/releases/download/v0.8.6rc2/omlx-0.8.6rc2-cp312-cp312-macosx_15_0_universal2.whl#sha256=daf8149caeb775827a1c15e617ad13fa6e971ef32e8ca403847dd9ed578febb8"
 # Compressing the conversation memory does nothing on Qwen4 without this fix (oMLX #6015, upstream commit 28ac72e4, merged after 0.8.6rc2).
