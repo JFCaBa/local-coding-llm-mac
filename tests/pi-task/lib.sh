@@ -1,6 +1,11 @@
 #!/bin/bash
 # Tiny test helpers: mkrepo, assert_eq, and a runner (run_tests) that prints "N passed, M failed".
 PASS=0; FAIL=0
+# Every "mktemp -d" of the tests goes inside TEST_ROOT, removed when the suite ends. macOS mktemp ignores TMPDIR, hence the function.
+TEST_ROOT="$(command mktemp -d)" && TEST_ROOT="$(cd "$TEST_ROOT" && pwd -P)" || exit 1
+readonly TEST_ROOT # it is the argument of an rm -rf
+trap 'chmod -R u+rwX "${TEST_ROOT:?}" 2>/dev/null; rm -rf "${TEST_ROOT:?}"' EXIT
+mktemp(){ if [ "$*" = -d ]; then command mktemp -d "$TEST_ROOT/tmp.XXXXXX"; else command mktemp "$@"; fi; }
 mkrepo(){ # mkrepo [NAME]: prints the path of a temp git repo with one commit (in a subfolder NAME if given)
   local d; d="$(mktemp -d)"; d="$(cd "$d" && pwd -P)"
   if [ -n "${1:-}" ]; then d="$d/$1"; mkdir -p "$d" || return 1; fi

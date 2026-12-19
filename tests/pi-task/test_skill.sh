@@ -166,4 +166,11 @@ test_setup_keeps_real_files(){
   assert_eq "$(ls "$h/.claude/skills/pi-driven-development")" "" "the user's skill folder" || return 1
   case "$o" in *skills/pi-driven-development*) ;; *) echo "    FAIL: no message: $o"; return 1;; esac
 }
+test_suite_removes_its_temp_folders(){
+  local out root d
+  out="$(bash -c '. "$1"; test_x(){ local d; d="$(mktemp -d)"; echo "$d" > "$TEST_ROOT/made"; mkdir "$d/ro"; : > "$d/ro/f"; chmod 500 "$d/ro"; }; run_tests >/dev/null || exit 1; echo "$TEST_ROOT"; cat "$TEST_ROOT/made"' _ "$ROOT/tests/pi-task/lib.sh")" || { echo "    FAIL: run_tests failed"; return 1; }
+  root="$(head -n1 <<<"$out")"; d="$(tail -n1 <<<"$out")"
+  case "$d" in "$root"/*) ;; *) echo "    FAIL: '$d' was made outside '$root'"; return 1;; esac
+  [ ! -e "$root" ] || { echo "    FAIL: $root is still there"; return 1; }
+}
 run_tests "$@"
