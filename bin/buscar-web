@@ -1,0 +1,21 @@
+#!/usr/bin/python3 -I
+# buscar-web "query" [language]: searches the web (Google results through serper.dev) and prints title, link and summary of 8 results. Language: en (default), es...
+# The key is in pi-home/serper-key (see README). It goes to curl through stdin, so it does not show up in the process list.
+import sys,subprocess,json,os,re
+if not 2<=len(sys.argv)<=3 or not sys.argv[1].strip(): sys.exit('Usage: buscar-web "query" [language: en, es...]')
+try:
+    with open(os.path.join(os.path.dirname(os.path.realpath(__file__)),"../pi-home/serper-key")) as f: key=f.read().strip()
+except OSError: key=""
+if not re.fullmatch(r"[\w-]+",key,re.A): sys.exit("buscar-web: there is no valid key in pi-home/serper-key, so there is no search engine. Go to known URLs with leer-web.")
+data=json.dumps({"q":sys.argv[1],"hl":sys.argv[2] if len(sys.argv)>2 else "en","num":10}) # more than 10 costs double
+r=subprocess.run(["/usr/bin/curl","-sS","-m","20","--proto","=https","--max-filesize","5000000","-H","@-","-H","Content-Type: application/json","--data-raw",data,"-w","\n%{http_code}","https://google.serper.dev/search"],input=("X-API-KEY: "+key+"\n").encode(),capture_output=True)
+if r.returncode: sys.exit("buscar-web: "+r.stderr.decode(errors="replace").strip())
+body,_,code=r.stdout.decode(errors="replace").rpartition("\n")
+try: d=json.loads(body)
+except ValueError: d={}
+if not isinstance(d,dict): d={}
+if code!="200": sys.exit("buscar-web: Serper answered %s %s (do not retry more than once)"%(code,d.get("message") or ""))
+clean=lambda s:re.sub(r"[\s\x00-\x1f\x7f-\x9f]+"," ",s or "").strip() # Serper sends plain text: no HTML to decode, and <T> or &region= must survive
+res=(d.get("organic") or [])[:8]
+if not res: print("No results.")
+for i,x in enumerate(res,1): print("%d. %s\n   %s\n   %s"%(i,clean(x.get("title")),clean(x.get("link")),clean(x.get("snippet"))[:300]))

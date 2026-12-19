@@ -30,6 +30,16 @@ pi-local --loop "probar-html --juego" "haz un tetris en un solo html"
 
 Pi ejecuta órdenes sin preguntar, así que trabaja encerrado con `sandbox-exec`: solo puede escribir en la carpeta del proyecto, en archivos temporales y en sus propias sesiones, y sin `--net`, no tiene internet. Al salir se cierra el servidor y se libera la memoria.
 
+### Buscar en internet (opcional)
+
+Con `--net`, Pi lee páginas con `leer-web URL`. Para que también pueda buscar, con `buscar-web "texto" [idioma]`, hace falta una clave de [Serper](https://serper.dev/), que da resultados de Google. Cada búsqueda gasta créditos de esa cuenta. Copia la clave y, desde esta carpeta:
+
+```bash
+(umask 077; pbpaste > pi-home/serper-key)
+```
+
+Git ignora ese archivo. Pi puede leer la clave, así que es mejor usar una solo para esto. Con `--net`, Pi también puede enviar fuera lo que hay en el proyecto: no lo uses donde haya un `.env` o datos privados.
+
 El modelo necesita `trust_remote_code`: su repositorio incluye código Python que se ejecuta al cargarlo. Los archivos de su tokenizador son idénticos a los oficiales de Qwen, y `setup.sh` fija la versión exacta que revisé.
 
 ## Claude planifica, Pi programa: pi-task

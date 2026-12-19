@@ -8,6 +8,7 @@ omlx.log
 bench/runs/
 bench/.agents/
 pi-home/auth.json
+pi-home/serper-key
 pi-home/models-store.json
 pi-home/sessions/
 pi-home/npm-cache/
