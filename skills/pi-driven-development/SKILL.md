@@ -135,7 +135,7 @@ Read `$SDD/references/resuming.md` and the ledger. If it has no PLAN_BASE, conti
 
 - One `pi-task` at a time, and no `pi-local` meanwhile.
 - Up to 20 minutes per attempt (15 for Pi, 5 for the check), 3 attempts by default (`--max`).
-- Pi: 69,632 tokens of context, 12,288 of output per turn.
+- Pi: 80,000 tokens of context, 12,288 of output per turn.
 - Pi and the check cannot write to `.git`, so Pi cannot commit. No network either; `--net` gives it to both, only if the task needs it.
 - With `--net` in a git worktree, git commands run by Pi or the check cannot read the repository.
 - git-ignored files are not checked or restored.

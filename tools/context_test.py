@@ -1,4 +1,4 @@
-# long-context check: prompt sizes (thousands of tokens, or pass your own) up to the 68k limit, then a second turn on the cached prefix
+# long-context check: prompt sizes (thousands of tokens, or pass your own) up to the 80k limit, then a second turn on the cached prefix
 import json,os,sys,time,urllib.request,glob
 src="".join(open(f,errors="ignore").read() for f in sorted(glob.glob(os.path.dirname(os.path.abspath(__file__))+"/../omlx-venv/lib/python3*/site-packages/mlx_lm/**/*.py",recursive=True)))
 def ask(msgs,m):
@@ -17,7 +17,7 @@ def ask(msgs,m):
     except Exception as e: err=repr(e)+(e.read().decode()[:300] if hasattr(e,"read") else "")
     e=time.time();g=u.get("completion_tokens",0)
     print(f"prompt={u.get('prompt_tokens')} ttft={(first or e)-t:.1f}s gen={g} decode={g/(e-(first or t)):.1f} err={err}",flush=True);return x
-for k in map(int,sys.argv[1:] or (20,32,40,50,60,66)):
+for k in map(int,sys.argv[1:] or (20,40,60,70,80)):
     s=src[k*1000:k*1000+int(k*1000*3.9)]
     m=[{"role":"user","content":f"[{time.time()}]\nThe secret word is ZAFIRO{k}.\n{s}\n\nFirst write the secret word. Then write a Python LRU cache class with unit tests."}]
     a=ask(m,2000);print("  recall","ok" if f"ZAFIRO{k}" in a else "FAIL")

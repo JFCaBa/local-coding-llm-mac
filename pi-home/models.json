@@ -17,7 +17,7 @@
      "input": [
       "text"
      ],
-     "contextWindow": 69632,
+     "contextWindow": 80000,
      "maxTokens": 12288,
      "samplingParams": {
       "temperature": 0.6,

@@ -106,9 +106,9 @@ pi-task --brief tarea.md --check "./test.sh" --protect test
 |---|---|---|
 | Razonamiento | `low` | Con más, gasta el tiempo pensando y llega a no entregar nada |
 | Temperatura / top_p / top_k | 0,6 / 0,95 / 20 | Con la otra versión de Qwen4, 0,6 sacó 75/76 y 1,0 sacó 71/76 |
-| Contexto | 69.632 tokens | Hasta ahí sobra al menos 0,5 GB de memoria; ver la prueba 4 |
+| Contexto | 80.000 tokens | Margen más ajustado que con los 69.632 anteriores; ver la prueba 4 |
 | Memoria de conversación | comprimida a 4 bits | Sin comprimir se acaba hacia los 42.000 tokens; a 8 bits es fiable solo hasta unos 56.000. Necesita un [arreglo de oMLX](#arreglo-de-omlx) |
-| Resumen automático de Pi | a partir de 57.344 tokens | Deja sitio para la respuesta |
+| Resumen automático de Pi | a partir de 67.712 tokens | Deja sitio para la respuesta |
 | Respuesta máxima | 12.288 tokens | |
 | Límite de memoria de oMLX | 18,7 GB | Con el límite dinámico cortaba peticiones según lo que hubiera abierto; las mediciones de margen de la prueba 4 se hicieron con 18,7 GB; con 18 GB el tope baja y se pierde ese margen |
 | Tabla de n-gramas | en el SSD | Son 12,8 GB que no caben en memoria |
@@ -226,9 +226,13 @@ Esa tabla engaña: con 8 bits, una conversación de 71.900 tokens (código Pytho
 | ~75.000–80.000 | 0,41 | 0,03 |
 | ~93.000 | – | 0,70 |
 
-El margen depende del contenido, no solo del tamaño, así que el límite deja holgura: 4 bits hasta 69.632 tokens. Con 8 bits haría falta bajar a unos 56.000.
+El margen depende del contenido, no solo del tamaño, así que el límite quedó con holgura: 4 bits hasta 69.632 tokens. Con 8 bits haría falta bajar a unos 56.000.
 
 Con esta configuración, la instalación de `setup.sh` leyó 67.800 tokens y los 71.900 que fallaban a 8 bits, y `pi-local` completó una tarea de leer seis archivos hasta unos 66.000 tokens.
+
+**19-12-2026: límite subido a 80.000.** Con 4 bits y oMLX 0.8.6rc2 pasaron 80.000 tokens de tres contenidos (Python, TypeScript con Astro y documentación, y JavaScript con Markdown) y 96.000 de Python, cada uno una vez, con una segunda pregunta. 112.000 fue rechazada. En la medición anterior, a 75.000–80.000 quedaba solo 0,03 GB de margen: si aparece `prefill_memory_exceeded`, hay que volver a 69.632.
+
+**oMLX 0.8.7, probada el 19-12 y descartada por ahora:** con los mismos textos rechazó 80.000, 96.000 y 128.000 tokens a mitad de la lectura; 112.000 la leyó, pero rechazó la pregunta siguiente. No investigué la causa.
 
 ## Prueba 5: ajustes de velocidad
 
