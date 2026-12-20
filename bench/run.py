@@ -1,5 +1,6 @@
 # params benchmark: run.py <reps> <config,...> [first_rep]; hidden tests decide; results in bench/results.tsv
-import glob,sys,os,json,shutil,subprocess as sp,time,re,signal
+import glob,sys,os,json,shutil,subprocess as sp,time,re
+import procs
 B=os.path.dirname(os.path.abspath(__file__));L=os.path.dirname(B);T=B+"/tasks";reps=int(sys.argv[1]);cfgs=sys.argv[2].split(",");r0=int(sys.argv[3]) if len(sys.argv)>3 else 1
 def agent(c):  # Pi folder for this configuration: bench/configs/<c>.json + the shared AGENTS.md ("final" = pi-home, what pi-local uses)
     if c=="final": return L+"/pi-home"
@@ -23,9 +24,8 @@ def grade(task,w):
         n=len(re.findall(r"def test_|^t\(",open(h).read(),re.M));pat=r"\.\.\. ok$|^ok \d+ "
     st=os.path.realpath(sp.run(["getconf","DARWIN_USER_TEMP_DIR"],capture_output=True,text=True).stdout.strip())
     swift=["-D","SYSTMP="+st] if any(glob.glob(f"{g}/{p}Package.swift") for p in ("","*/","*/*/")) else []  # same condition as pi-local
-    try:o=sp.run(["sandbox-exec","-D","RUN="+g,"-D","AGENT="+g,"-D","TMP="+g,*swift,"-D","LAB="+L,"-f",L+"/config/sandbox.sb"]+cmd,cwd=g,capture_output=True,text=True,timeout=lim,env={**os.environ,"TMPDIR":g,"CLANG_MODULE_CACHE_PATH":g+"/.clang-module-cache"});o=o.stdout+o.stderr
-    except sp.TimeoutExpired:o=""
-    open(g+".log","w").write(o)
+    with open(g+".log","w") as f: x=procs.run(["sandbox-exec","-D","RUN="+g,"-D","AGENT="+g,"-D","TMP="+g,*swift,"-D","LAB="+L,"-f",L+"/config/sandbox.sb"]+cmd,g,lim,stdout=f,stderr=sp.STDOUT,env={**os.environ,"TMPDIR":g,"CLANG_MODULE_CACHE_PATH":g+"/.clang-module-cache"})
+    o="" if x=="timeout" else open(g+".log",errors="replace").read()
     return len(re.findall(pat,o,re.M)),n
 for r in range(r0,r0+reps):
   for task in os.environ.get("TASKS","cart,tetris,cron").split(","):  # also cart-kt, tetris-swift...
@@ -35,12 +35,7 @@ for r in range(r0,r0+reps):
        w=f"{B}/runs/{task}-{c}-{r}";shutil.rmtree(w,ignore_errors=True);src=f"{T}/{task}/template";shutil.copytree(src,w) if os.path.isdir(src) else os.makedirs(w)
        a=agent(c);model=json.load(open(a+"/models.json"))["providers"]["omlx"]["models"][0]["id"]
        t=time.time();log=open(w+".jsonl","w")
-       p=sp.Popen([L+"/pi-local","--no-session","--mode","json","-p",open(f"{T}/{task}/TASK.md").read()],cwd=w,stdin=sp.DEVNULL,stdout=log,stderr=open(w+".err","w"),env={**os.environ,"QL_AGENT":a,"QL_MODEL":model},start_new_session=True)
-       try:x=p.wait(900)
-       except sp.TimeoutExpired:
-         x="timeout";os.killpg(p.pid,signal.SIGTERM)
-         try:p.wait(15)
-         except sp.TimeoutExpired:os.killpg(p.pid,signal.SIGKILL)
+       x=procs.run([L+"/pi-local","--no-session","--mode","json","-p",open(f"{T}/{task}/TASK.md").read()],w,900,stdout=log,stderr=open(w+".err","w"),env={**os.environ,"QL_AGENT":a,"QL_MODEL":model})
        s=time.time()-t;turns=out=mx=0;peek=0;stop=""
        for l in open(w+".jsonl"):
          try:d=json.loads(l)
