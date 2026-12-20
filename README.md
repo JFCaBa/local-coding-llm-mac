@@ -132,6 +132,7 @@ Todos con oMLX y Pi, salvo donde se indica.
 | gpt-oss 20B | 32–37 | ~334 | Muy rápido, pero se rinde o no termina en tareas largas |
 | Qwen3 Coder 30B A3B, 4 bits | 29–39 | 185 | Solo Tetris en HTML: más fallos que Qwen4 |
 | Qwen4 35B A3B 2 bits (VisualInference, en LM Studio) | 25,5 | 210 | Solo 1 de 16 llamadas a herramientas llegó bien |
+| Muse Glimmer 1.5, compresión comunitaria de 9 GB (20-12) | 10–14 | 40–47 | Demasiado lento y falla la tarea difícil; ver la prueba 6 |
 
 La velocidad se mide con conversaciones cortas (hasta 11.000 tokens); con 20.000–40.000, la elegida escribe a 26–35 tokens/s. La primera lectura de una conversación de 30.000 tokens tarda unos dos minutos; los mensajes siguientes, 10–20 segundos, porque oMLX guarda lo ya leído.
 
@@ -230,9 +231,20 @@ El margen depende del contenido, no solo del tamaño, así que el límite quedó
 
 Con esta configuración, la instalación de `setup.sh` leyó 67.800 tokens y los 71.900 que fallaban a 8 bits, y `pi-local` completó una tarea de leer seis archivos hasta unos 66.000 tokens.
 
-**19-12-2026: límite subido a 80.000.** Con 4 bits y oMLX 0.8.6rc2 pasaron 80.000 tokens de tres contenidos (Python, TypeScript con Astro y documentación, y JavaScript con Markdown) y 96.000 de Python, cada uno una vez, con una segunda pregunta. 112.000 fue rechazada. En la medición anterior, a 75.000–80.000 quedaba solo 0,03 GB de margen: si aparece `prefill_memory_exceeded`, hay que volver a 69.632.
+**19-12-2026: límite subido a 80.000.** Cada tamaño, una vez, con una segunda pregunta; 4 bits y 18,7 GB:
 
-**oMLX 0.8.7, probada el 19-12 y descartada por ahora:** con los mismos textos rechazó 80.000, 96.000 y 128.000 tokens a mitad de la lectura; 112.000 la leyó, pero rechazó la pregunta siguiente. No investigué la causa.
+| Conversación | Contenido | oMLX 0.8.6rc2 | oMLX 0.8.7 |
+|---|---|---|---|
+| 80.000 | Python | bien | rechazada |
+| 80.000 | TypeScript, Astro y documentación | bien | – |
+| 80.000 | JavaScript y Markdown | bien | – |
+| 96.000 | Python | bien | rechazada |
+| 112.000 | Python | rechazada | leída; rechazada la pregunta siguiente |
+| 128.000 | Python | – | rechazada |
+
+En una medición anterior, a 75.000–80.000 quedaba solo 0,03 GB de margen: si aparece `prefill_memory_exceeded`, hay que volver a 69.632.
+
+**oMLX 0.8.7, descartada por ahora.** Incluye el arreglo de abajo y [#6600](https://github.com/jundot/omlx/pull/6600), que deja de contar sin comprimir la conversación comprimida. Al admitir la petición había mucho más margen (2,78 GB con 80.000 tokens), pero la protección que actúa durante la lectura la cortaba. No investigué por qué. Para instalarla hay que cambiar en `config/constraints.txt` la versión de `mlx-audio`. Queda sin probar subir el límite de memoria de la GPU de macOS (`sudo sysctl iogpu.wired_limit_mb=…`), que oMLX sugiere en sus rechazos.
 
 ## Prueba 5: ajustes de velocidad
 
@@ -269,6 +281,29 @@ Splash va lento con el formato oQh, así que lo probé también con [GSQ-RCO IQ3
 - **Hilos:** el modelo se ejecuta en la GPU, así que no hay hilos de CPU que ajustar. La tabla de n-gramas se lee del SSD con 48 hilos, y a partir de 32 la velocidad ya no sube.
 - **Uso continuado:** tras nueve rondas seguidas, la misma configuración pasó de 51 a 43 tokens/s (un 16% menos). Lo más probable es que sea el calor, pero no medí la temperatura, y el Mac iba con batería.
 - **Memoria y contexto:** el modelo borrador ocupa 0,3 GB de memoria, porque oMLX lo carga a 4 bits. DFlash completó también las conversaciones de 35.000 y 40.000 tokens, y las 16 llamadas a herramientas de prueba llegaron bien.
+
+## Prueba 6: modelos salidos después
+
+Búsqueda del 19-12-2026.
+
+**Muse Glimmer 1.5** (Meta). La versión de 4 bits (16 GB o más) no cabe con conversaciones largas, así que probé [PokeBench/…-oQe-9.2G-MLX](https://huggingface.co/PokeBench/Muse-Glimmer-1.5-30B-oQe-9.2G-MLX) (revisión `82b6c27`), comunitaria y muy comprimida, con su [borrador DFlash](https://huggingface.co/PokeBench/Muse-Glimmer-1.5-30B-DFlash2-Mix2-MLX) (`dfbfea9`), oMLX 0.8.6rc2, razonamiento `low`, temperatura 1,0, top_p 0,95 y top_k 64. Cargó y las 16 llamadas a herramientas de prueba llegaron bien, pero escribe a 10–14 tokens/s y lee a 40–47; fijar el bloque del borrador en 8, como recomienda su ficha para un M2 Pro, no lo mejoró.
+
+Una vuelta, con un máximo de 15 minutos por tarea (`glimmer-9g-low`; las cifras de Qwen4 son las de `final`, dos vueltas):
+
+| Tarea | Glimmer 9 GB | Qwen4 oQ2.5h |
+|---|---|---|
+| Carrito en Python | 9/9 en 244 s | 9/9 en 57–71 s (`qwen4-oq25-low`) |
+| Carrito en Swift | 9/9 en 448 s | 9/9 en 71–94 s |
+| Carrito en Kotlin | 9/9 en 327 s | 9/9 en 60–81 s |
+| Cron en Kotlin | **3/13**, cortado a los 900 s | 12/13 y 7/13 en 378–558 s |
+
+No dice nada de Muse Glimmer con menos compresión.
+
+**Descartado sin probar:** [Nemotron Cascade 3](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B), que en la tabla de NVIDIA queda igual o por debajo de Qwen4 en casi todo lo comparable.
+
+**Pendiente:** [Swift Qwen4](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B), un Qwen4 reentrenado para razonar menos («Swift» es por rapidez, no por el lenguaje), en la [versión comunitaria oQ2e](https://huggingface.co/AdamLangePL/Swift-Qwen4-35B-A3B-oQ2e-mtp).
+
+**Caché en un disco externo.** La memoria de conversación que oMLX guarda en disco (`omlx-base/kv`, hasta 20 GB) se dejó en el disco interno: medido el 19-12, el interno escribe a 4.257 MB/s y lee a 2.902; el externo USB, a 241 y 369. No medí cuánto se notaría al usar Pi.
 
 ## Motores y agentes
 
