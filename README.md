@@ -1,6 +1,6 @@
 # Programar con un modelo local en un MacBook Air M4 de 24 GB
 
-Pruebas hechas del 15 al 20 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
+Pruebas hechas del 15 al 21 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
 
 **Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y aguanta conversaciones de unos 68.000 tokens.
 
@@ -34,7 +34,7 @@ df -h ~                                    # hacen falta unos 34 GB libres para 
 | **24 GB** (como este Mac) | `./setup.sh` tal cual. Es la configuración medida | **Medido** |
 | **Menos de 24 GB** | El modelo ocupa unos 15 GB de memoria y la conversación de 80.000 tokens, 2 GB más: no cabe con holgura. Baja el contexto y mide con `tools/context_test.py` hasta dónde llega sin rechazos; si aun así no cabe, busca un modelo más pequeño y pásalo por los pasos 3 y 4 | **Sin probar** |
 | **Más de 24 GB** | Sube el contexto (límite de memoria de oMLX y `contextWindow` de `pi-home/models.json`) mientras `tools/context_test.py` no rechace nada. Prueba también una cuantización con más bits del mismo Qwen4 (aquí, la versión omko, que ocupa más, sacó 75/76 con `high`, ver la prueba 1). Con más memoria hay sitio para cosas que aquí no caben | **Sin probar** |
-| **Intel, Windows o Linux** | `pi-local` usa `sandbox-exec` y oMLX usa Metal: no funcionan. Se puede reutilizar `tools/toolprobe.py` y `tools/speed_stream.py` con cualquier servidor compatible con OpenAI, pero `bench/` y `pi-local` dependen de `sandbox-exec`. [Magnitude](#prueba-7-magnitude-un-motor-con-el-modelo-repartido-entre-memoria-y-ssd) dice funcionar en esos sistemas, pero aquí solo lo probé en este Mac | **Sin probar** |
+| **Intel, Windows o Linux** | `pi-local` usa `sandbox-exec` y oMLX usa Metal: no funcionan. Se puede reutilizar `tools/toolprobe.py` y `tools/speed_stream.py` con cualquier servidor compatible con OpenAI, pero `bench/` y `pi-local` dependen de `sandbox-exec`. [Magnitude](#prueba-7-magnitude-un-motor-con-el-modelo-repartido-entre-memoria-y-ssd) dice funcionar en esos sistemas, pero aquí solo lo probé en este Mac; [Basalt](#prueba-8-basalt-un-motor-en-swift-para-mac) solo funciona en macOS 27 con Apple Silicon | **Sin probar** |
 
 **3. Comprueba antes de fiarte** (con oMLX; con otro motor, como Magnitude, cambia la dirección y el modelo, y para `bench/` mira la prueba 7: `batch.sh` arranca oMLX)
 
@@ -52,7 +52,7 @@ python3 tools/speed_stream.py http://127.0.0.1:8000/v1 <modelo> local README.md 
 - **Si algo falla:** primero baja el contexto; después, los bits de la memoria de conversación; y solo si sigue fallando, cambia de modelo. Cambia una cosa cada vez.
 - **Cuenta con el ruido:** son dos vueltas, así que una diferencia de uno o dos puntos no significa nada. Guarda lo que midas en `bench/results.tsv` y anótalo en este README con fecha, versión de oMLX y máquina, como las pruebas de abajo.
 
-**Qué no está probado y se puede sugerir** (el usuario decide): [Basalt](https://github.com/goodmai/basalt) (motor en Swift con MLX para macOS 27, no probado); versiones de oMLX posteriores a la 0.8.6rc2 (ver la prueba 4); subir el límite de memoria de la GPU de macOS con `sudo sysctl iogpu.wired_limit_mb=…`; y los modelos que descarté sin probar (prueba 6).
+**Qué no está probado y se puede sugerir** (el usuario decide): versiones de oMLX posteriores a la 0.8.6rc2 (ver la prueba 4); subir el límite de memoria de la GPU de macOS con `sudo sysctl iogpu.wired_limit_mb=…`; y los modelos que descarté sin probar (prueba 6).
 
 ## Instalar y usar
 
@@ -173,6 +173,7 @@ Todos con oMLX y Pi, salvo donde se indica.
 | Inkling 2 Mini oQ3.5e | 21–23 | 190–196 | La mejor en pruebas de código, la peor en HTML; se quedó sin memoria hacia los 23.000 tokens |
 | gpt-oss 20B | 32–37 | ~334 | Muy rápido, pero se rinde o no termina en tareas largas |
 | Qwen4 35B A3B NVFP4 (Magnitude, 45 GB) | 15–20 | 350 | Misma calidad en una vuelta (38/38), pero escribe a la mitad de velocidad; ver la prueba 7 |
+| Qwen4 35B A3B 3 bits (Basalt, 27 GB) | 24,7 | 279 | Se pasó 15 minutos razonando sin escribir en 2 de 3 tareas; ver la prueba 8 |
 | Qwen3 Coder 30B A3B, 4 bits | 29–39 | 185 | Solo Tetris en HTML: más fallos que Qwen4 |
 | Qwen4 35B A3B 2 bits (VisualInference, en LM Studio) | 25,5 | 210 | Solo 1 de 16 llamadas a herramientas llegó bien |
 | Muse Glimmer 1.5, compresión comunitaria de 9 GB (20-12) | 10–14 | 40–47 | Demasiado lento y falla la tarea difícil; ver la prueba 6 |
@@ -390,10 +391,47 @@ Sus autores lo evaluaron con temperatura 1,0 y razonamiento `xhigh`. Repetí a 1
 
 **Resultado: empate en calidad, y oMLX sigue ganando en velocidad al escribir.** Una vuelta no distingue entre configuraciones que ya sacan 73–76 de 76. El Tetris pasó todas las pruebas pero se quedó sin tiempo, así que con estos 15 minutos de margen Magnitude va justo. No comprobé si guarda en disco las conversaciones ya leídas (oMLX sí), que es lo que hace que seguir una conversación larga cueste 10–20 s en vez de minutos; ni qué envía por la red, más allá de las descargas y las actualizaciones automáticas. Lo desinstalé después. Puede merecer otra mirada con modelos que oMLX no pueda correr, o en un Mac con más memoria, donde se reparte menos por el SSD.
 
+## Prueba 8: Basalt, un motor en Swift para Mac
+
+21-12-2026. [Basalt](https://github.com/goodmai/basalt) (MIT, v0.22.0, 40 estrellas) es un servidor de modelos MLX escrito en Swift. Pide macOS 27 y Apple Silicon, y sirve una API compatible con OpenAI. Su orden `basalt launch` lista a Pi entre los agentes que configura; yo no la usé: conecté Pi con `tools/pi-magnitude`, como en la prueba 7. Sus cifras son suyas, de un M4 **Pro** de 24 GB, que tiene más ancho de banda de memoria que este M4; no las comprobé.
+
+**Instalación y precauciones:** binario ya compilado (`curl -fsSL https://github.com/goodmai/basalt/releases/latest/download/basalt-macos-arm64.tar.gz | tar -xz`, sin Xcode ni `sudo`) en una carpeta nueva. Está firmado solo «ad hoc», no notarizado, y la versión 0.22.0 dice autoactualizarse. Por eso lo ejecuté con `--no-update-check`, `--session-log off` (por defecto guarda en `~/.basalt/sessions` todos los mensajes y respuestas) y dentro de `sandbox-exec` ([`config/sandbox-basalt.sb`](config/sandbox-basalt.sb)): solo escribe en sus carpetas y no tiene red saliente, salvo hacia `localhost`. Puede leer toda tu carpeta personal y no limita los enlaces entrantes (escucha en `127.0.0.1` por defecto), igual que el perfil de Pi. La descarga del modelo se hace antes, con red. Arranque: `sandbox-exec -D HOME="$HOME" -f config/sandbox-basalt.sb ./basalt --no-update-check serve --model goodmai/Qwen4-35B-A3B-PV-MACaQ-3bit-Affine-MLX --rest --session-log off --port 8080`; la API queda en `http://127.0.0.1:8080/v1` y el modelo se llama `claude-local/goodmai--Qwen4-35B-A3B-PV-MACaQ-3bit-Affine-MLX`.
+
+**Modelo:** [goodmai/Qwen4-35B-A3B-PV-MACaQ-3bit-Affine-MLX](https://huggingface.co/goodmai/Qwen4-35B-A3B-PV-MACaQ-3bit-Affine-MLX) (3 y 4 bits mezclados, 26,9 GB), `basalt models download <repo>`. Usa 16,1 GB de memoria y arranca en unos 15 s. No es el oQ2.5h de oMLX: es otra compresión del mismo Qwen4.
+
+**Velocidad**, con `tools/speed_stream.py` (unos 4.300 tokens de entrada y 512 de salida, enchufado), dos pasadas iguales. Basalt se midió sin razonamiento (`off`, para que el largo sea fijo); oMLX y Magnitude, con razonamiento `low` (pruebas anteriores): la velocidad por token no debería depender de eso, pero no lo comprobé:
+
+| | Lectura (tokens/s) | Escritura (tokens/s) |
+|---|---|---|
+| Basalt, 3 bits | 278–280 | 24,7 |
+| Magnitude, 4 bits (prueba 7) | 349–364 | 20 |
+| oMLX, Qwen4 oQ2.5h | 322 | 35 |
+
+No llega a los 79 tokens/s que anuncia el autor: esa cifra usa un fichero de DFlash (`dflash2-q4_0-sel4.pack`) que no encontré publicado, y sin él el propio autor da 32 tokens/s en su M4 Pro. El servidor avisó de que la velocidad bajó a 17 tokens/s tras ocho peticiones y de presión de memoria (1,1 GB libres).
+
+**Pruebas ocultas**, una vuelta, contexto de 80.000, ajustes de Pi como en la prueba 7 (`bench/configs/basalt-qwen4-3bit.json`):
+
+| Tarea | Basalt 3 bits | Qwen4 oQ2.5h con oMLX |
+|---|---|---|
+| Carrito | 9/9 en 492 s | 9/9 en 71 s |
+| Tetris | **0/16**, cortado a los 900 s | 16/16 en 865 s |
+| Cron | **0/13**, cortado a los 900 s | 13/13 en 250 s |
+
+En el Tetris y el cron no llegó a escribir una sola línea: pasó los 15 minutos razonando (17.800 y 25.500 caracteres de razonamiento, ninguno de texto). Una prueba corta me confirmó que Basalt sí hace caso a `reasoning_effort: low`, así que no sé por qué razona sin fin con las tareas de Pi. No repetí la vuelta ni probé a ajustar `--reasoning-effort` o `thinking_budget`, así que **el resultado dice que esta configuración no sirve, no que el motor no pueda**.
+
+**Cosas que hay que saber de Basalt:**
+- `max_tokens` limita solo la respuesta final. El razonamiento tiene su propio tope (`thinking_budget`, 8.192 por defecto), así que una petición puede generar hasta unos 20.000 tokens aunque pidas 128. Con `chat_template_kwargs: {"enable_thinking": false}` sí se respeta.
+- La primera petición de 4.800 tokens no terminó en 20 minutos (el compilador de shaders de Metal estuvo al 80–90% de CPU todo ese tiempo). La cancelé y las siguientes iban bien; no sé qué la atascó.
+- Su ficha anuncia contexto de 1M; no probé nada cerca.
+- No comprobé si guarda en disco las conversaciones ya leídas (es opcional: `--prompt-cache-disk-mb`).
+
+**Resultado: descartado.** Más lento que oMLX al escribir y sin terminar dos de las tres tareas con esta configuración. Reconsiderarlo si publican el fichero de DFlash o con un Mac con más ancho de banda.
+
 ## Motores y agentes
 
 - **LM Studio:** el modelo se quedaba parado porque casi ninguna llamada a herramientas llegaba bien (1 de 16). Con oMLX llegaron todas.
 - **Magnitude:** funciona con Pi y el mismo modelo en 4 bits, con la misma calidad en una vuelta pero a la mitad de velocidad al escribir (prueba 7).
+- **Basalt:** corre con Pi y un Qwen4 de 3 bits, a 24,7 tokens/s al escribir, pero se quedó razonando sin escribir en 2 de 3 tareas (prueba 8).
 - **Disco externo:** leer el modelo desde un disco USB baja la lectura de 210 a 144 tokens/s y la escritura de 25,5 a 22. Mejor en el disco interno.
 - **Pi frente a otros agentes:** Pi usa instrucciones cortas, y aquí cada token leído cuesta tiempo. Le faltaba internet y una forma de comprobar su trabajo; de ahí `--net` y `--loop`.
 
@@ -409,7 +447,7 @@ Sus autores lo evaluaron con temperatura 1,0 y razonamiento `xhigh`. Repetí a 1
 - Son muy pocas repeticiones: una diferencia de uno o dos puntos no significa nada.
 - Solo hay tareas pequeñas en JavaScript, Python, Swift y Kotlin. No dice cómo iría en un proyecto grande.
 - El Air no tiene ventilador y pierde velocidad con el uso continuado (prueba 5); no medí la temperatura ni sesiones de horas.
-- La prueba 7 (Magnitude) es de una sola vuelta y de un solo modelo; tampoco hay datos de otras memorias.
+- Las pruebas 7 (Magnitude) y 8 (Basalt) son de una sola vuelta y de un solo modelo cada una, con compresiones distintas a la elegida; tampoco hay datos de otras memorias.
 - Las versiones de Qwen4 usaron versiones distintas de oMLX (0.8.5 y 0.8.6rc2, que la elegida necesita). Parte de la diferencia de velocidad puede venir de ahí.
 
 ## Repetir las pruebas

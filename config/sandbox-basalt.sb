@@ -1,0 +1,10 @@
+; Basalt (prueba 8): writes only to its own folders and the temp/shader-cache folders, and no OUTGOING network except localhost.
+; It can still read your whole home folder and accept connections on any interface (Basalt listens on 127.0.0.1 by default): same as config/sandbox.sb
+; sandbox-exec -D HOME="$HOME" -f config/sandbox-basalt.sb ./basalt --no-update-check serve --model ... --rest --session-log off
+(version 1)
+(allow default)
+(deny file-write*)
+(allow file-write* (subpath "/dev") (subpath "/private/tmp") (subpath "/private/var/folders")
+  (subpath (string-append (param "HOME") "/.basalt")) (subpath (string-append (param "HOME") "/.cache/huggingface")))
+(deny network-outbound)
+(allow network-outbound (remote ip "localhost:*"))

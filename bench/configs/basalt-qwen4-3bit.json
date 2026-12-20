@@ -1,0 +1,34 @@
+{
+ "providers": {
+  "omlx": {
+   "baseUrl": "http://127.0.0.1:8080/v1",
+   "api": "openai-completions",
+   "apiKey": "local",
+   "compat": {
+    "supportsDeveloperRole": false,
+    "supportsReasoningEffort": false,
+    "maxTokensField": "max_tokens"
+   },
+   "models": [
+    {
+     "id": "claude-local/goodmai--Qwen4-35B-A3B-PV-MACaQ-3bit-Affine-MLX",
+     "name": "Qwen4 35B 3-bit MACaQ (Basalt)",
+     "reasoning": true,
+     "input": [
+      "text"
+     ],
+     "contextWindow": 80000,
+     "maxTokens": 12288,
+     "samplingParams": {
+      "temperature": 0.6,
+      "top_p": 0.95,
+      "top_k": 20,
+      "chat_template_kwargs": {
+       "reasoning_effort": "low"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

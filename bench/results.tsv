@@ -130,3 +130,6 @@ hora	rep	tarea	config	ocultos	seg	salida	pasos	tok_out	ctx_max	fin	nota
 21:05	1	cart	magnitude-nvfp4	9/9	80	0	6	1342	4671	stop	
 21:20	1	tetris	magnitude-nvfp4	16/16	900	timeout	18	18778	24722	toolUse	
 21:28	1	cron	magnitude-nvfp4	13/13	510	0	6	11349	14629	stop	
+00:01	1	cart	basalt-qwen4-3bit	9/9	492	0	8	1810	5111	stop	
+00:16	1	tetris	basalt-qwen4-3bit	0/16	900	timeout	0	0	0		
+00:31	1	cron	basalt-qwen4-3bit	0/13	900	timeout	0	0	0		
