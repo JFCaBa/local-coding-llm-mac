@@ -1,6 +1,6 @@
 # Programar con un modelo local en un MacBook Air M4 de 24 GB
 
-Pruebas hechas del 15 al 18 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
+Pruebas hechas del 15 al 20 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
 
 **Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y aguanta conversaciones de unos 68.000 tokens.
 
@@ -11,6 +11,48 @@ Pruebas hechas del 15 al 18 de diciembre de 2026 para encontrar la mejor forma d
 | Ordenador | MacBook Air (Mac16,12), Apple M4 de 10 núcleos, sin ventilador |
 | Memoria | 24 GB compartidos entre CPU y GPU; Metal permite usar 17,8 GB |
 | Sistema | macOS 27.2.1 |
+
+## Si lo lee un agente: adaptarlo a otra máquina
+
+Este repositorio está pensado para pasárselo a un agente (Claude Code, Codex...) en otro ordenador. Lo que sigue es lo que debe hacer, en este orden. **Antes de instalar nada, cuéntale al usuario lo que se va a hacer:** `setup.sh` descarga unos 34 GB, el modelo necesita `trust_remote_code` (ejecuta código Python de su repositorio, de una versión fijada) y Pi ejecuta órdenes sin preguntar (de ahí el `sandbox-exec`, que solo existe en macOS).
+
+**1. Mide la máquina**
+
+```bash
+uname -sm                                  # "Darwin arm64" = Mac con Apple Silicon; si no, este repositorio no sirve tal cual (ver abajo). Lo demás de este bloque es solo de macOS
+sysctl -n machdep.cpu.brand_string hw.memsize
+sw_vers -productVersion                    # aquí, macOS 27.2.1
+system_profiler SPHardwareDataType | grep -E "Model Name|Chip|Memory"   # un portátil sin ventilador (Air) se frena con el uso
+sysctl iogpu.wired_limit_mb                # 0 = el límite por defecto de Metal; aquí fue 17,8 GB de 24
+df -h ~                                    # hacen falta unos 34 GB libres para instalar
+```
+
+**2. Elige el escalón**
+
+| Memoria (Apple Silicon) | Qué hacer | Estado |
+|---|---|---|
+| **24 GB** (como este Mac) | `./setup.sh` tal cual. Es la configuración medida | **Medido** |
+| **Menos de 24 GB** | El modelo ocupa unos 15 GB de memoria y la conversación de 80.000 tokens, 2 GB más: no cabe con holgura. Baja el contexto y mide con `tools/context_test.py` hasta dónde llega sin rechazos; si aun así no cabe, busca un modelo más pequeño y pásalo por los pasos 3 y 4 | **Sin probar** |
+| **Más de 24 GB** | Sube el contexto (límite de memoria de oMLX y `contextWindow` de `pi-home/models.json`) mientras `tools/context_test.py` no rechace nada. Prueba también una cuantización con más bits del mismo Qwen4 (aquí, la versión omko, que ocupa más, sacó 75/76 con `high`, ver la prueba 1). Con más memoria hay sitio para cosas que aquí no caben | **Sin probar** |
+| **Intel, Windows o Linux** | `pi-local` usa `sandbox-exec` y oMLX usa Metal: no funcionan. Se puede reutilizar `tools/toolprobe.py` y `tools/speed_stream.py` con cualquier servidor compatible con OpenAI, pero `bench/` y `pi-local` dependen de `sandbox-exec`. [Magnitude](#prueba-7-magnitude-un-motor-con-el-modelo-repartido-entre-memoria-y-ssd) dice funcionar en esos sistemas, pero aquí solo lo probé en este Mac | **Sin probar** |
+
+**3. Comprueba antes de fiarte** (con oMLX; con otro motor, como Magnitude, cambia la dirección y el modelo, y para `bench/` mira la prueba 7: `batch.sh` arranca oMLX)
+
+```bash
+python3 tools/toolprobe.py 4 http://127.0.0.1:8000/v1 <modelo>      # llamadas a herramientas: aquí 16/16
+python3 tools/context_test.py                                      # memoria: aquí llegó a 69.632 y luego a 80.000 con margen justo
+bench/batch.sh 2 final                                             # tareas con pruebas ocultas: aquí 73-74 de 76
+python3 tools/speed_stream.py http://127.0.0.1:8000/v1 <modelo> local README.md   # velocidad con una entrada de ~4.800 tokens
+```
+
+**4. Decide si subir o bajar**
+
+- **Aceptable:** llamadas a herramientas 16/16, sin rechazos en `context_test.py` hasta el contexto que vayas a usar, al menos unos 70 de 76 en las pruebas ocultas con dos vueltas y sin cortes por tiempo. Con menos de eso, el modelo se rinde o no termina (le pasó a gpt-oss y a Swift Qwen4).
+- **Si todo pasa con holgura** (en oMLX, que `prefill_memory_exceeded` no aparezca y que el margen de memoria sea de al menos 0,5 GB): prueba un escalón superior, con más contexto o más bits, y repite el paso 3.
+- **Si algo falla:** primero baja el contexto; después, los bits de la memoria de conversación; y solo si sigue fallando, cambia de modelo. Cambia una cosa cada vez.
+- **Cuenta con el ruido:** son dos vueltas, así que una diferencia de uno o dos puntos no significa nada. Guarda lo que midas en `bench/results.tsv` y anótalo en este README con fecha, versión de oMLX y máquina, como las pruebas de abajo.
+
+**Qué no está probado y se puede sugerir** (el usuario decide): [Basalt](https://github.com/goodmai/basalt) (motor en Swift con MLX para macOS 27, no probado); versiones de oMLX posteriores a la 0.8.6rc2 (ver la prueba 4); subir el límite de memoria de la GPU de macOS con `sudo sysctl iogpu.wired_limit_mb=…`; y los modelos que descarté sin probar (prueba 6).
 
 ## Instalar y usar
 
@@ -130,6 +172,7 @@ Todos con oMLX y Pi, salvo donde se indica.
 | Qwen4 35B A3B omko 24 GB | 31 | 230–256 | Buena; más lenta y ocupa más |
 | Inkling 2 Mini oQ3.5e | 21–23 | 190–196 | La mejor en pruebas de código, la peor en HTML; se quedó sin memoria hacia los 23.000 tokens |
 | gpt-oss 20B | 32–37 | ~334 | Muy rápido, pero se rinde o no termina en tareas largas |
+| Qwen4 35B A3B NVFP4 (Magnitude, 45 GB) | 15–20 | 350 | Misma calidad en una vuelta (38/38), pero escribe a la mitad de velocidad; ver la prueba 7 |
 | Qwen3 Coder 30B A3B, 4 bits | 29–39 | 185 | Solo Tetris en HTML: más fallos que Qwen4 |
 | Qwen4 35B A3B 2 bits (VisualInference, en LM Studio) | 25,5 | 210 | Solo 1 de 16 llamadas a herramientas llegó bien |
 | Muse Glimmer 1.5, compresión comunitaria de 9 GB (20-12) | 10–14 | 40–47 | Demasiado lento y falla la tarea difícil; ver la prueba 6 |
@@ -316,9 +359,41 @@ Sus autores lo evaluaron con temperatura 1,0 y razonamiento `xhigh`. Repetí a 1
 
 **Caché en un disco externo.** La memoria de conversación que oMLX guarda en disco (`omlx-base/kv`, hasta 20 GB) se dejó en el disco interno: medido el 19-12, el interno escribe a 4.257 MB/s y lee a 2.902; el externo USB, a 241 y 369. No medí cuánto se notaría al usar Pi.
 
+## Prueba 7: Magnitude, un motor con el modelo repartido entre memoria y SSD
+
+20-12-2026. [Magnitude](https://github.com/magnitudedev/magnitude) (Apache 2.0, versión 0.3.44) es un motor que reparte los expertos del modelo entre la memoria, el SSD y la GPU, para correr modelos que no caben. Sirve una API compatible con OpenAI y Pi puede usarla. Dice funcionar en macOS (Apple Silicon, con Metal), Windows y Linux; yo solo lo probé en este Mac. Sus cifras de velocidad publicadas son suyas y no las comprobé.
+
+**Instalación** (sin `sudo`, todo en `~/.magnitude`): `curl -fsSL https://magnitude.dev/install.sh | sh`. Leí el script antes: en la vía de terminal solo escribe en `~/.magnitude` y añade esa carpeta al PATH. Después, `magnitude serve` (lo deja en primer plano), `magnitude models recommend` y `magnitude models pull|load <id>`. No usé `magnitude connections connect pi`, porque escribe en tu `~/.pi`: en su lugar, [`tools/pi-magnitude`](tools/pi-magnitude) con la variable `QL_PI`.
+
+**Qué hay que saber para usarlo:**
+- Solo lee GGUF: mi modelo (MLX) no sirve. El que más se parece es el [Qwen4 35B A3B NVFP4](https://huggingface.co/magnitudedev/Qwen4-35B-A3B-GGUF) de 45 GB (4 bits).
+- Cabe el 71–74% de los expertos en memoria (13 GB) y el resto se lee del SSD. Magnitude estima unos 7 tokens/s; **medí 15–20**.
+- El contexto solo admite potencias de dos. `pull --context` no cambia un modelo ya instalado: hay que ponerlo en `~/.magnitude/config.json`, en `models.contexts`, con el identificador del modelo y `131072` (con `80000` da error «not a supported context rung»).
+- Con el modelo recién cargado la lectura fue mucho más lenta (125 tokens/s) que unos minutos después (350): mide siempre después de calentarlo.
+
+**Velocidad**, con `tools/speed_stream.py` (4.800 tokens de entrada, 512 de salida, razonamiento `low`, enchufado), dos pasadas; en oMLX cuento solo la segunda, porque la primera incluía la carga:
+
+| | Lectura (tokens/s) | Escritura (tokens/s) |
+|---|---|---|
+| Magnitude, NVFP4 (ya caliente) | 349–364 | 19,7–20,1 |
+| Magnitude, NVFP4 (recién cargado) | 122–128 | 14,8–19,0 |
+| oMLX, Qwen4 oQ2.5h | 322 | 35 |
+
+**Pruebas ocultas**, una vuelta, con el servidor a 128K de contexto y Pi con su ventana de siempre, 80.000; mismos ajustes de Pi (`bench/configs/magnitude-nvfp4.json`, `magnitude-nvfp4` en los datos); la comparación es con la vuelta 1 de `final-4bits`:
+
+| Tarea | Magnitude NVFP4 | Qwen4 oQ2.5h con oMLX |
+|---|---|---|
+| Carrito | 9/9 en 80 s | 9/9 en 71 s |
+| Tetris | 16/16 en 900 s, cortado por el límite | 16/16 en 865 s |
+| Cron | 13/13 en 510 s | 13/13 en 250 s |
+| Total | **38/38, 24,8 min** | **38/38, 19,8 min** |
+
+**Resultado: empate en calidad, y oMLX sigue ganando en velocidad al escribir.** Una vuelta no distingue entre configuraciones que ya sacan 73–76 de 76. El Tetris pasó todas las pruebas pero se quedó sin tiempo, así que con estos 15 minutos de margen Magnitude va justo. No comprobé si guarda en disco las conversaciones ya leídas (oMLX sí), que es lo que hace que seguir una conversación larga cueste 10–20 s en vez de minutos; ni qué envía por la red, más allá de las descargas y las actualizaciones automáticas. Lo desinstalé después. Puede merecer otra mirada con modelos que oMLX no pueda correr, o en un Mac con más memoria, donde se reparte menos por el SSD.
+
 ## Motores y agentes
 
 - **LM Studio:** el modelo se quedaba parado porque casi ninguna llamada a herramientas llegaba bien (1 de 16). Con oMLX llegaron todas.
+- **Magnitude:** funciona con Pi y el mismo modelo en 4 bits, con la misma calidad en una vuelta pero a la mitad de velocidad al escribir (prueba 7).
 - **Disco externo:** leer el modelo desde un disco USB baja la lectura de 210 a 144 tokens/s y la escritura de 25,5 a 22. Mejor en el disco interno.
 - **Pi frente a otros agentes:** Pi usa instrucciones cortas, y aquí cada token leído cuesta tiempo. Le faltaba internet y una forma de comprobar su trabajo; de ahí `--net` y `--loop`.
 
@@ -334,11 +409,13 @@ Sus autores lo evaluaron con temperatura 1,0 y razonamiento `xhigh`. Repetí a 1
 - Son muy pocas repeticiones: una diferencia de uno o dos puntos no significa nada.
 - Solo hay tareas pequeñas en JavaScript, Python, Swift y Kotlin. No dice cómo iría en un proyecto grande.
 - El Air no tiene ventilador y pierde velocidad con el uso continuado (prueba 5); no medí la temperatura ni sesiones de horas.
+- La prueba 7 (Magnitude) es de una sola vuelta y de un solo modelo; tampoco hay datos de otras memorias.
 - Las versiones de Qwen4 usaron versiones distintas de oMLX (0.8.5 y 0.8.6rc2, que la elegida necesita). Parte de la diferencia de velocidad puede venir de ahí.
 
 ## Repetir las pruebas
 
 ```bash
+QL_PI="$PWD/tools/pi-magnitude" python3 bench/run.py 1 magnitude-nvfp4   # prueba 7: con Magnitude en marcha y el modelo cargado; batch.sh no sirve, porque arranca oMLX
 bench/batch.sh 2 qwen4-oq25-low       # 2 vueltas; las configuraciones están en bench/configs/
 bench/batch.sh 1 final                # lo que usa pi-local
 bash tests/pi-task/test_pi_task.sh    # pruebas de pi-task (con un Pi simulado, sin servidor)

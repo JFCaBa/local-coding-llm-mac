@@ -1,0 +1,7 @@
+#!/bin/sh
+# Pi against a Magnitude server (http://127.0.0.1:10100) instead of oMLX. Use it through QL_PI so pi-local does not start oMLX:
+#   QL_PI="$PWD/tools/pi-magnitude" python3 bench/run.py 1 magnitude-nvfp4   (run.py sets QL_AGENT and QL_MODEL; see bench/configs/magnitude-nvfp4.json)
+# the provider is called omlx in bench/configs/*.json and in pi-home/models.json because pi-local and bench/run.py look for that name
+: "${QL_AGENT:?QL_AGENT is the Pi folder with its models.json}" "${QL_MODEL:?QL_MODEL is the model id}"
+L="$(dirname "$(dirname "$(readlink -f "$0")")")"
+exec "$L/pi/node_modules/.bin/pi" --agent-dir "$QL_AGENT" --offline --no-mcp --model "omlx/$QL_MODEL" "$@"
