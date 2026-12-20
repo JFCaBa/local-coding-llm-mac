@@ -133,6 +133,7 @@ Todos con oMLX y Pi, salvo donde se indica.
 | Qwen3 Coder 30B A3B, 4 bits | 29–39 | 185 | Solo Tetris en HTML: más fallos que Qwen4 |
 | Qwen4 35B A3B 2 bits (VisualInference, en LM Studio) | 25,5 | 210 | Solo 1 de 16 llamadas a herramientas llegó bien |
 | Muse Glimmer 1.5, compresión comunitaria de 9 GB (20-12) | 10–14 | 40–47 | Demasiado lento y falla la tarea difícil; ver la prueba 6 |
+| Swift Qwen4 35B A3B oQ2e (20-12) | 35–42 | ~370 | Gasta la respuesta pensando; ver la prueba 6 |
 
 La velocidad se mide con conversaciones cortas (hasta 11.000 tokens); con 20.000–40.000, la elegida escribe a 26–35 tokens/s. La primera lectura de una conversación de 30.000 tokens tarda unos dos minutos; los mensajes siguientes, 10–20 segundos, porque oMLX guarda lo ya leído.
 
@@ -301,7 +302,17 @@ No dice nada de Muse Glimmer con menos compresión.
 
 **Descartado sin probar:** [Nemotron Cascade 3](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B), que en la tabla de NVIDIA queda igual o por debajo de Qwen4 en casi todo lo comparable.
 
-**Pendiente:** [Swift Qwen4](https://huggingface.co/ukisai/Swift-Qwen4-35B-A3B), un Qwen4 reentrenado para razonar menos («Swift» es por rapidez, no por el lenguaje), en la [versión comunitaria oQ2e](https://huggingface.co/AdamLangePL/Swift-Qwen4-35B-A3B-oQ2e-mtp).
+**Swift Qwen4** (UkisAI), un Qwen4 reentrenado para razonar menos («Swift» es por rapidez, no por el lenguaje). Las versiones MLX oficiales no caben, así que probé la comunitaria [AdamLangePL/…-oQ2e-mtp](https://huggingface.co/AdamLangePL/Swift-Qwen4-35B-A3B-oQ2e-mtp) (revisión `0e0fc85`), sin la parte de imágenes y con el mismo borrador DFlash, compresión y ajustes que la elegida (`swift-qwen4-oq2e-low`). Las 16 llamadas a herramientas de prueba llegaron bien y va a una velocidad parecida (35–42 tokens/s de escritura y unos 370 de lectura en una medición corta). Dos vueltas:
+
+| Tareas | Swift Qwen4 | Qwen4 oQ2.5h |
+|---|---|---|
+| Python/JS | **18/76** | 74/76 |
+| Swift | **30/76** | 74/76 |
+| Kotlin | **23/76** | 37/76 |
+
+Resolvió los tres carritos en las dos vueltas. En 10 de las 12 tareas de Tetris y cron la última respuesta se cortó por longitud; en las que miré, había gastado sus 12.288 tokens pensando, sin llegar a escribir código.
+
+Sus autores lo evaluaron con temperatura 1,0 y razonamiento `xhigh`. Repetí a 1,0 tres tareas, una vez (`…-low-t1`): Tetris y cron en Python/JS volvieron a cortarse igual, y el cron en Swift se quedó en 7/13 al agotar los 15 minutos. No probé `xhigh`, que pide razonar más, ni salidas de más de 12.288 tokens, ni versiones menos comprimidas: el resultado no dice nada del modelo original en esas condiciones.
 
 **Caché en un disco externo.** La memoria de conversación que oMLX guarda en disco (`omlx-base/kv`, hasta 20 GB) se dejó en el disco interno: medido el 19-12, el interno escribe a 4.257 MB/s y lee a 2.902; el externo USB, a 241 y 369. No medí cuánto se notaría al usar Pi.
 
