@@ -1,0 +1,36 @@
+{
+ "providers": {
+  "omlx": {
+   "baseUrl": "http://127.0.0.1:8080/v1",
+   "api": "openai-completions",
+   "apiKey": "local",
+   "compat": {
+    "supportsDeveloperRole": false,
+    "supportsReasoningEffort": false,
+    "maxTokensField": "max_tokens"
+   },
+   "models": [
+    {
+     "id": "download/minicpm5/model",
+     "name": "MiniCPM5 15B 4-bit, sin razonamiento (mlx-vlm)",
+     "reasoning": false,
+     "input": [
+      "text"
+     ],
+     "contextWindow": 80000,
+     "maxTokens": 12288,
+     "samplingParams": {
+      "temperature": 0.7,
+      "top_p": 0.8,
+      "top_k": 20,
+      "presence_penalty": 1.5,
+      "repetition_penalty": 1.0,
+      "chat_template_kwargs": {
+       "enable_thinking": false
+      }
+     }
+    }
+   ]
+  }
+ }
+}

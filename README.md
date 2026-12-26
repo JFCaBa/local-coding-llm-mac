@@ -1,6 +1,6 @@
 # Programar con un modelo local en un MacBook Air M4 de 24 GB
 
-Pruebas hechas del 15 al 21 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
+Pruebas hechas del 15 al 26 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
 
 **Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y aguanta conversaciones de unos 68.000 tokens.
 
@@ -176,6 +176,7 @@ Todos con oMLX y Pi, salvo donde se indica.
 | Qwen4 35B A3B 3 bits (Basalt, 27 GB) | 24,7 | 279 | Se pasó 15 minutos razonando sin escribir en 2 de 3 tareas; ver la prueba 8 |
 | Qwen3 Coder 30B A3B, 4 bits | 29–39 | 185 | Solo Tetris en HTML: más fallos que Qwen4 |
 | Qwen4 35B A3B 2 bits (VisualInference, en LM Studio) | 25,5 | 210 | Solo 1 de 16 llamadas a herramientas llegó bien |
+| MiniCPM5 15B A2.5B, 4 bits (mlx-vlm, 25-12) | 41 | 364–369 | Más ligero y rápido, pero no resolvió el cron en ningún intento; ver la prueba 9 |
 | Muse Glimmer 1.5, compresión comunitaria de 9 GB (20-12) | 10–14 | 40–47 | Demasiado lento y falla la tarea difícil; ver la prueba 6 |
 | Swift Qwen4 35B A3B oQ2e (20-12) | 35–42 | ~370 | Gasta la respuesta pensando; ver la prueba 6 |
 
@@ -427,6 +428,51 @@ En el Tetris y el cron no llegó a escribir una sola línea: pasó los 15 minuto
 
 **Resultado: descartado.** Más lento que oMLX al escribir y sin terminar dos de las tres tareas con esta configuración. Reconsiderarlo si publican el fichero de DFlash o con un Mac con más ancho de banda.
 
+## Prueba 9: MiniCPM5 15B, un modelo más pequeño
+
+25 y 26-12-2026. La idea: un modelo que ocupe menos que Qwen4 deja más sitio para contexto y respuesta. [MiniCPM5-15B-A2.5B](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B) (15.000 millones de parámetros, 2.500 activos) compara en su ficha, con cifras suyas, a la altura de Qwen3.6 35B; no lo compara con Qwen4.
+
+**Montaje:** [openbmb/MiniCPM5-15B-A2.5B-MLX](https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B-MLX) (4 bits, 9,2 GB, revisión `233b013`, sin código propio) con [mlx-vlm](https://github.com/Blaizzy/mlx-vlm) 0.8.6 en un entorno aparte, porque el oMLX instalado aquí no tiene esta arquitectura. Todo en `download/minicpm5/`, borrado al terminar. Para repetirlo:
+
+```bash
+uv venv -p 3.12 download/minicpm5/venv && uv pip install -p download/minicpm5/venv/bin/python mlx-vlm==0.8.6
+patch -d download/minicpm5/venv/lib/python3.12/site-packages -p1 < config/mlx-vlm-minicpm5.patch
+# descargar los ficheros del modelo en download/minicpm5/model
+APC_ENABLED=1 APC_DISK_ENABLED=0 HF_HUB_OFFLINE=1 sandbox-exec -D HOME="$HOME" -f config/sandbox-basalt.sb \
+  download/minicpm5/venv/bin/python -m mlx_vlm.server --host 127.0.0.1 --port 8080 --model download/minicpm5/model --enable-thinking --max-num-seqs 1
+```
+
+El perfil `config/sandbox-basalt.sb` se escribió para la prueba 8, pero sirve aquí: solo permite escribir en temporales y cachés, y no deja salir a la red salvo a `localhost`. Con el servidor en marcha, las pruebas se lanzan así (`bench/batch.sh` no sirve, porque arranca oMLX):
+
+```bash
+QL_PI="$PWD/tools/pi-magnitude" python3 bench/run.py 1 minicpm5-15b-4bit
+```
+
+Sin `APC_ENABLED=1` no guarda lo ya leído y cada paso relee toda la conversación. Sin `--host`, escucha en todas las interfaces.
+
+**El parche:** la plantilla del modelo escribe las llamadas a herramientas en XML. Cuando metía código con `<` o `&` sin protegerlo, el lector de `mlx-vlm` las rechazaba y la tarea se cortaba (un carrito se quedó así en 2/9, `minicpm5-15b-4bit-xml-estricto` en los datos). [`config/mlx-vlm-minicpm5.patch`](config/mlx-vlm-minicpm5.patch) lee esas etiquetas tal cual. Las pruebas se hicieron con una primera versión, que además exigía `CDATA` sin espacios alrededor; la corregí al revisarla y la probé con ejemplos, no con el modelo. La prueba de herramientas no detectó el fallo.
+
+**Medidas:** 16/16 llamadas a herramientas; escribe a 41 tokens/s y lee a 364–369 (`tools/speed_stream.py`); ocupa 9,3 GB en reposo, con un pico de 11,2 GB en una conversación corta.
+
+**Pruebas ocultas**, una vuelta por configuración (`bench/configs/minicpm5-*.json`), 15 minutos por tarea. Los ajustes son los de su ficha: con razonamiento, temperatura 1,0 y top_p 0,95; sin él, 0,7, 0,8, top_k 20 y `presence_penalty` 1,5, que en dos filas bajé a 0 porque el código salía deformado:
+
+| Configuración | Contexto / respuesta máxima | Carrito | Tetris | Cron |
+|---|---|---|---|---|
+| Qwen4 oQ2.5h (vuelta 1 de `final-4bits`) | 80.000 / 12.288 | 9/9 | 16/16 | 13/13 |
+| Con razonamiento | 80.000 / 12.288 | 9/9 | 0/16 | 0/13 |
+| Sin razonamiento, ajustes de la ficha | 80.000 / 12.288 | 9/9 | 0/16 | 0/13 |
+| Sin razonamiento, `presence_penalty` 0 | 80.000 / 12.288 | 9/9 | 11/16 | 0/13 |
+| Con razonamiento | 128.000 / 32.768 | – | 13/16 | 0/13 |
+| Sin razonamiento, `presence_penalty` 0 | 128.000 / 32.768 | – | 16/16 | 0/13 |
+
+- No admite razonamiento `low`: solo activado o desactivado. Con razonamiento y 12.288 tokens de respuesta, en el Tetris y el cron los gastó pensando sin escribir ningún fichero.
+- Lo que le ayudó fue la respuesta más larga, no el contexto: ninguna tarea pasó de unos 32.000 tokens. Los dos Tetris de 32.768 se cortaron por tiempo.
+- Con razonamiento, el último cron seguía pensando cuando se acabó el tiempo. Sin él, no llegó a escribir el fichero.
+- Sumando su mejor resultado de cada tarea, que le favorece, son 25/38 frente a 38/38.
+- **Sin probar:** más de 15 minutos por tarea, versiones de 8 bits y cuánto contexto aguanta como máximo.
+
+**Resultado: descartado.** Ocupa menos y escribe más rápido, pero gasta muchos tokens en cada tarea y no resolvió el cron.
+
 ## Motores y agentes
 
 - **LM Studio:** el modelo se quedaba parado porque casi ninguna llamada a herramientas llegaba bien (1 de 16). Con oMLX llegaron todas.
@@ -470,4 +516,4 @@ Si ya lo tenías instalado, `setup.sh` descarga el modelo borrador pero no toca 
 
 ## Licencia
 
-MIT para el código de este repositorio, salvo `config/omlx-6015.patch`, que es código de oMLX bajo Apache 2.0 ([`config/omlx-LICENSE`](config/omlx-LICENSE), [`config/omlx-NOTICE`](config/omlx-NOTICE)). Los modelos y programas que descarga tienen las suyas.
+MIT para el código de este repositorio, salvo `config/omlx-6015.patch`, que es código de oMLX bajo Apache 2.0 ([`config/omlx-LICENSE`](config/omlx-LICENSE), [`config/omlx-NOTICE`](config/omlx-NOTICE)), y `config/mlx-vlm-minicpm5.patch`, que modifica código de [mlx-vlm](https://github.com/Blaizzy/mlx-vlm), bajo MIT ([`config/mlx-vlm-LICENSE`](config/mlx-vlm-LICENSE)). Los modelos y programas que descarga tienen las suyas.

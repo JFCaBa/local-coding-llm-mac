@@ -1,0 +1,53 @@
+--- a/mlx_vlm/tools/parsers/minicpm5.py
++++ b/mlx_vlm/tools/parsers/minicpm5.py
+@@ -5,6 +5,7 @@
+ 
+ import ast
+ import json
++import re
+ import xml.etree.ElementTree as ET
+ 
+ tool_call_start = "<function"
+@@ -38,6 +39,31 @@
+         return value
+ 
+ 
++def _lenient_function(text):
++    """The model often leaves code with < or & outside CDATA, which is not valid XML.
++    Read the same tags literally instead; anything else is still rejected."""
++    outer = re.fullmatch(r'<function name="([^"<>]+)">(.*)</function>', text, re.S)
++    if not outer:
++        return None
++    param = re.compile(
++        r'\s*<param name="([^"<>]+)">(.*?)</param>\s*', re.S
++    )
++    function = ET.Element("function", name=outer[1])
++    body, pos = outer[2], 0
++    while body[pos:].strip():
++        match = param.match(body, pos)
++        if not match:
++            return None
++        child = ET.SubElement(function, "param", name=match[1])
++        value = match[2]
++        wrapped = value.strip()
++        if wrapped.startswith("<![CDATA[") and wrapped.endswith("]]>"):
++            value = wrapped[9:-3]
++        child.text = value
++        pos = match.end()
++    return function
++
++
+ def parse_tool_call(text: str, tools=None):
+     """Parse a complete function element or the shared server's stripped body."""
+     text = text.strip()
+@@ -48,7 +74,9 @@
+     try:
+         function = ET.fromstring(text)
+     except ET.ParseError as exc:
+-        raise ValueError("Invalid MiniCPM5 function call XML.") from exc
++        function = _lenient_function(text)
++        if function is None:
++            raise ValueError("Invalid MiniCPM5 function call XML.") from exc
+ 
+     name = (function.get("name") or "").strip()
+     if function.tag != "function" or not name:
