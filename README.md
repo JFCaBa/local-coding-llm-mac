@@ -14,7 +14,7 @@ Pruebas hechas del 15 al 26 de diciembre de 2026 para encontrar la mejor forma d
 
 ## Si lo lee un agente: adaptarlo a otra máquina
 
-Este repositorio está pensado para pasárselo a un agente (Claude Code, Codex...) en otro ordenador. Lo que sigue es lo que debe hacer, en este orden. **Antes de instalar nada, cuéntale al usuario lo que se va a hacer:** `setup.sh` descarga unos 34 GB, el modelo necesita `trust_remote_code` (ejecuta código Python de su repositorio, de una versión fijada) y Pi ejecuta órdenes sin preguntar (de ahí el `sandbox-exec`, que solo existe en macOS).
+Este repositorio está pensado para pasárselo a un agente (Claude Code, Codex...) en otro ordenador. Lo que sigue es lo que debe hacer, en este orden. **Antes de instalar nada, cuéntale al usuario lo que se va a hacer:** `setup.sh` descarga unos 34 GB, el modelo necesita `trust_remote_code` (ejecuta código Python de su repositorio, de una versión fijada) y Pi ejecuta órdenes sin preguntar (el modo interactivo corre suelto; `--loop` y `--check-only` van con `sandbox-exec`, que solo existe en macOS).
 
 **1. Mide la máquina**
 
@@ -34,7 +34,7 @@ df -h ~                                    # hacen falta unos 34 GB libres para 
 | **24 GB** (como este Mac) | `./setup.sh` tal cual. Es la configuración medida | **Medido** |
 | **Menos de 24 GB** | El modelo ocupa unos 15 GB de memoria y la conversación de 80.000 tokens, 2 GB más: no cabe con holgura. Baja el contexto y mide con `tools/context_test.py` hasta dónde llega sin rechazos; si aun así no cabe, busca un modelo más pequeño y pásalo por los pasos 3 y 4 | **Sin probar** |
 | **Más de 24 GB** | Sube el contexto (límite de memoria de oMLX y `contextWindow` de `pi-home/models.json`) mientras `tools/context_test.py` no rechace nada. Prueba también una cuantización con más bits del mismo Qwen4 (aquí, la versión omko, que ocupa más, sacó 75/76 con `high`, ver la prueba 1). Con más memoria hay sitio para cosas que aquí no caben | **Sin probar** |
-| **Intel, Windows o Linux** | `pi-local` usa `sandbox-exec` y oMLX usa Metal: no funcionan. Se puede reutilizar `tools/toolprobe.py` y `tools/speed_stream.py` con cualquier servidor compatible con OpenAI, pero `bench/` y `pi-local` dependen de `sandbox-exec`. [Magnitude](#prueba-7-magnitude-un-motor-con-el-modelo-repartido-entre-memoria-y-ssd) dice funcionar en esos sistemas, pero aquí solo lo probé en este Mac; [Basalt](#prueba-8-basalt-un-motor-en-swift-para-mac) solo funciona en macOS 27 con Apple Silicon | **Sin probar** |
+| **Intel, Windows o Linux** | oMLX usa Metal: no funciona. `pi-local` solo necesita `sandbox-exec` (exclusivo de macOS) para `--loop`, `--check-only` y `--sandbox`; el modo interactivo iría en otro sistema si tuviera un servidor compatible, pero oMLX no. Se puede reutilizar `tools/toolprobe.py` y `tools/speed_stream.py` con cualquier servidor compatible con OpenAI, pero `bench/` depende de `sandbox-exec`. [Magnitude](#prueba-7-magnitude-un-motor-con-el-modelo-repartido-entre-memoria-y-ssd) dice funcionar en esos sistemas, pero aquí solo lo probé en este Mac; [Basalt](#prueba-8-basalt-un-motor-en-swift-para-mac) solo funciona en macOS 27 con Apple Silicon | **Sin probar** |
 
 **3. Comprueba antes de fiarte** (con oMLX; con otro motor, como Magnitude, cambia la dirección y el modelo, y para `bench/` mira la prueba 7: `batch.sh` arranca oMLX)
 
@@ -65,22 +65,22 @@ cd ~/mi-proyecto
 ```
 
 ```bash
-pi-local --net                          # con internet: npm, git y páginas web
-pi-local --loop "npm test" "tarea"      # repite hasta que la comprobación pase (4 intentos; --max lo cambia)
-pi-local --loop "probar-html --juego" "haz un tetris en un solo html"
+pi-local --sandbox                    # interactivo pero encerrado: solo escribe en esta carpeta, sin internet (la conducta antigua)
+pi-local --loop "npm test" "tarea"    # repite hasta que la comprobación pase (4 intentos; --max lo cambia). Siempre sandboxed.
+pi-local --net --loop "probar-html --juego" "haz un tetris en un solo html"   # --net solo hace falta aquí: el sandbox del --loop corta la red sin él
 ```
 
-Pi ejecuta órdenes sin preguntar, así que trabaja encerrado con `sandbox-exec`: solo puede escribir en la carpeta del proyecto, en archivos temporales y en sus propias sesiones, y sin `--net`, no tiene internet. Al salir se cierra el servidor y se libera la memoria.
+Por defecto, **el modo interactivo no está encerrado**: Pi escribe donde quiera, tiene internet y puede leer tu carpeta personal, y puedes lanzarlo desde cualquier carpeta. Pi ejecuta órdenes sin preguntar, así que eso significa que un modelo desbocado puede cambiar o borrar cualquier cosa de tu cuenta: por eso `--loop` y `--check-only` (que corren sin nadie mirando) **siempre** van con `sandbox-exec` (solo escriben en la carpeta del proyecto, archivos temporales y sus sesiones), y puedes recuperar ese encierro en el modo interactivo con `--sandbox`. Al salir se cierra el servidor y se libera la memoria.
 
 ### Buscar en internet (opcional)
 
-Con `--net`, Pi lee páginas con `leer-web URL`. Para que también pueda buscar, con `buscar-web "texto" [idioma]`, hace falta una clave de [Serper](https://serper.dev/), que da resultados de Google. Cada búsqueda gasta créditos de esa cuenta. Copia la clave y, desde esta carpeta:
+Pi interactivo ya tiene internet (con `--loop` hace falta `--net`). Lee páginas con `leer-web URL`. Para que también pueda buscar, con `buscar-web "texto" [idioma]`, hace falta una clave de [Serper](https://serper.dev/), que da resultados de Google. Cada búsqueda gasta créditos de esa cuenta. Copia la clave y, desde esta carpeta:
 
 ```bash
 (umask 077; pbpaste > pi-home/serper-key)
 ```
 
-Git ignora ese archivo. Pi puede leer la clave, así que es mejor usar una solo para esto. Con `--net`, Pi también puede enviar fuera lo que hay en el proyecto: no lo uses donde haya un `.env` o datos privados.
+Git ignora ese archivo. Pi puede leer la clave, así que es mejor usar una solo para esto. Como el modo interactivo tiene internet y no está encerrado, Pi puede leer tu carpeta personal y enviar fuera lo que encuentre: no lo uses donde haya un `.env`, llaves o datos privados (o hazlo con `--sandbox`).
 
 El modelo necesita `trust_remote_code`: su repositorio incluye código Python que se ejecuta al cargarlo. Los archivos de su tokenizador son idénticos a los oficiales de Qwen, y `setup.sh` fija la versión exacta que revisé.
 
