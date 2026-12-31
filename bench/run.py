@@ -1,4 +1,4 @@
-# params benchmark: run.py <reps> <config,...> [first_rep]; hidden tests decide; results in bench/results.tsv
+# params benchmark: run.py <reps> <config,...> [first_rep]; TASK_LIMIT = seconds per task (900); hidden tests decide; results in bench/results.tsv
 import glob,sys,os,json,shutil,subprocess as sp,time,re
 import procs
 B=os.path.dirname(os.path.abspath(__file__));L=os.path.dirname(B);T=B+"/tasks";reps=int(sys.argv[1]);cfgs=sys.argv[2].split(",");r0=int(sys.argv[3]) if len(sys.argv)>3 else 1
@@ -35,7 +35,7 @@ for r in range(r0,r0+reps):
        w=f"{B}/runs/{task}-{c}-{r}";shutil.rmtree(w,ignore_errors=True);src=f"{T}/{task}/template";shutil.copytree(src,w) if os.path.isdir(src) else os.makedirs(w)
        a=agent(c);model=json.load(open(a+"/models.json"))["providers"]["omlx"]["models"][0]["id"]
        t=time.time();log=open(w+".jsonl","w")
-       x=procs.run([L+"/pi-local","--no-session","--mode","json","-p",open(f"{T}/{task}/TASK.md").read()],w,900,stdout=log,stderr=open(w+".err","w"),env={**os.environ,"QL_AGENT":a,"QL_MODEL":model})
+       x=procs.run([L+"/pi-local","--sandbox","--no-session","--mode","json","-p",open(f"{T}/{task}/TASK.md").read()],w,int(os.environ.get("TASK_LIMIT",900)),stdout=log,stderr=open(w+".err","w"),env={**os.environ,"QL_AGENT":a,"QL_MODEL":model})
        s=time.time()-t;turns=out=mx=0;peek=0;stop=""
        for l in open(w+".jsonl"):
          try:d=json.loads(l)

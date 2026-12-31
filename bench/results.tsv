@@ -147,3 +147,42 @@ hora	rep	tarea	config	ocultos	seg	salida	pasos	tok_out	ctx_max	fin	nota
 00:03	1	tetris	minicpm5-15b-4bit-nothink-pp0-32k	16/16	900	timeout	58	17826	31800	toolUse	
 00:18	1	cron	minicpm5-15b-4bit-32k	0/13	900	timeout	0	0	0		
 00:33	1	cron	minicpm5-15b-4bit-nothink-pp0-32k	0/13	900	timeout	1	24	2498	toolUse	
+21:45	1	cart	cascade-3	9/9	266	0	15	5869	11422	stop	
+21:54	1	tetris	cascade-3	0/16	520	0	2	12403	15487	length	
+22:02	1	cron	cascade-3	0/13	512	0	2	12741	15485	length	
+22:05	2	cart	cascade-3	9/9	180	0	10	3267	7543	stop	
+22:14	2	tetris	cascade-3	0/16	540	0	2	12411	15350	length	
+22:23	2	cron	cascade-3	0/13	509	0	1	12288	14922	length	
+22:28	1	cart	cascade-3-nothink	9/9	254	0	18	4527	10779	stop	
+22:43	1	tetris	cascade-3-nothink	0/16	900	timeout	81	12665	38315	toolUse	
+22:58	1	cron	cascade-3-nothink	9/13	900	timeout	15	15909	22470	toolUse	
+23:00	2	cart	cascade-3-nothink	9/9	104	0	9	1602	5836	stop	
+23:15	2	tetris	cascade-3-nothink	0/16	900	timeout	199	13384	28215	toolUse	
+23:30	2	cron	cascade-3-nothink	5/13	900	timeout	65	14162	37859	toolUse	
+23:35	1	cart	cascade-3-r32k	9/9	235	0	13	4291	9881	stop	
+23:59	1	tetris	cascade-3-r32k	0/16	1462	0	2	32838	35785	length	
+00:24	1	cron	cascade-3-r32k	0/13	1464	0	1	32768	35410	length	
+00:28	2	cart	cascade-3-r32k	9/9	250	0	11	4712	9865	stop	
+00:53	2	tetris	cascade-3-r32k	0/16	1494	0	1	32768	35631	length	
+01:18	2	cron	cascade-3-r32k	0/13	1490	0	1	32768	35410	length	
+02:09	1	cart	inkling-oq3h-low	9/9	117	0	5	1573	5809	stop	
+02:34	1	tetris	inkling-oq3h-low	16/16	1488	0	11	22723	29030	stop	
+02:46	1	cron	inkling-oq3h-low	12/13	716	0	6	11345	15318	stop	
+02:48	2	cart	inkling-oq3h-low	9/9	115	0	6	1767	6175	stop	
+02:53	2	tetris	inkling-oq3h-low	16/16	329	0	6	5412	9755	stop	
+03:00	2	cron	inkling-oq3h-low	13/13	399	0	6	6388	10457	stop	
+03:10	1	cart	qwen38-27b-low	9/9	611	0	9	2928	7259	stop	
+03:40	1	tetris	qwen38-27b-low	0/16	1800	timeout	0	0	0		
+04:10	1	cron	qwen38-27b-low	0/13	1800	timeout	0	0	0		
+04:16	1	cart	qwen38-27b-nothink	9/9	302	0	7	1151	4744	stop	
+04:46	1	tetris	qwen38-27b-nothink	13/16	1800	timeout	6	8929	16904	toolUse	
+05:16	1	cron	qwen38-27b-nothink	4/13	1800	timeout	9	10976	15031	toolUse	
+05:44	1	cart	qwen4-max	9/9	84	0	8	1841	5477	stop	
+05:56	1	tetris	qwen4-max	16/16	744	0	25	21172	27757	stop	
+06:02	1	cron	qwen4-max	13/13	359	0	9	9869	13532	stop	
+06:03	2	cart	qwen4-max	9/9	65	0	7	1680	5031	stop	
+06:16	2	tetris	qwen4-max	16/16	725	0	10	21392	25073	stop	
+06:25	2	cron	qwen4-max	13/13	559	0	15	15693	20740	stop	
+08:03	1	cart	cascade-3-nothink-t06	9/9	243	0	21	5316	12566	stop	
+08:23	1	tetris	cascade-3-nothink-t06	5/16	1200	timeout	69	16372	63780	toolUse	
+08:36	1	cron	cascade-3-nothink-t06	9/13	788	0	30	15799	32143	stop	

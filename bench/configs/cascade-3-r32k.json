@@ -1,0 +1,30 @@
+{
+ "providers": {
+  "omlx": {
+   "baseUrl": "http://127.0.0.1:8000/v1",
+   "api": "openai-completions",
+   "apiKey": "local",
+   "compat": {
+    "supportsDeveloperRole": false,
+    "supportsReasoningEffort": false,
+    "maxTokensField": "max_tokens"
+   },
+   "models": [
+    {
+     "id": "Cascade-3-30B-A3B-MLX-24GB-gatefix",
+     "name": "Nemotron Cascade 3 30B (botdev MLX)",
+     "reasoning": true,
+     "input": [
+      "text"
+     ],
+     "contextWindow": 80000,
+     "maxTokens": 32768,
+     "samplingParams": {
+      "temperature": 1.0,
+      "top_p": 0.95
+     }
+    }
+   ]
+  }
+ }
+}

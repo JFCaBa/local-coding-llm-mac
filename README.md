@@ -1,8 +1,8 @@
 # Programar con un modelo local en un MacBook Air M4 de 24 GB
 
-Pruebas hechas del 15 al 26 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
+Pruebas hechas del 15 al 31 de diciembre de 2026 para encontrar la mejor forma de programar con un modelo local en este equipo, y los scripts para repetirlas.
 
-**Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y aguanta conversaciones de unos 68.000 tokens.
+**Resultado:** [oMLX](https://github.com/jundot/omlx) como servidor, [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) como agente y [Qwen4 35B A3B oQ2.5h](https://huggingface.co/Jundot/Qwen4-35B-A3B-oQ2.5h-mtp) sin la parte de imágenes, con razonamiento `low`. Escribe a unos 35 tokens/s, hace un Tetris en HTML en minuto y medio y usa una ventana de contexto de 104.000 tokens (ver la prueba 10).
 
 ## Equipo
 
@@ -32,7 +32,7 @@ df -h ~                                    # hacen falta unos 34 GB libres para 
 | Memoria (Apple Silicon) | Qué hacer | Estado |
 |---|---|---|
 | **24 GB** (como este Mac) | `./setup.sh` tal cual. Es la configuración medida | **Medido** |
-| **Menos de 24 GB** | El modelo ocupa unos 15 GB de memoria y la conversación de 80.000 tokens, 2 GB más: no cabe con holgura. Baja el contexto y mide con `tools/context_test.py` hasta dónde llega sin rechazos; si aun así no cabe, busca un modelo más pequeño y pásalo por los pasos 3 y 4 | **Sin probar** |
+| **Menos de 24 GB** | El modelo ocupa unos 15 GB de memoria y una conversación de 80.000 tokens, 2 GB más (la configuración actual llega a 104.000): no cabe con holgura. Baja el contexto y mide con `tools/context_test.py` hasta dónde llega sin rechazos; si aun así no cabe, busca un modelo más pequeño y pásalo por los pasos 3 y 4 | **Sin probar** |
 | **Más de 24 GB** | Sube el contexto (límite de memoria de oMLX y `contextWindow` de `pi-home/models.json`) mientras `tools/context_test.py` no rechace nada. Prueba también una cuantización con más bits del mismo Qwen4 (aquí, la versión omko, que ocupa más, sacó 75/76 con `high`, ver la prueba 1). Con más memoria hay sitio para cosas que aquí no caben | **Sin probar** |
 | **Intel, Windows o Linux** | oMLX usa Metal: no funciona. `pi-local` solo necesita `sandbox-exec` (exclusivo de macOS) para `--loop`, `--check-only` y `--sandbox`; el modo interactivo iría en otro sistema si tuviera un servidor compatible, pero oMLX no. Se puede reutilizar `tools/toolprobe.py` y `tools/speed_stream.py` con cualquier servidor compatible con OpenAI, pero `bench/` depende de `sandbox-exec`. [Magnitude](#prueba-7-magnitude-un-motor-con-el-modelo-repartido-entre-memoria-y-ssd) dice funcionar en esos sistemas, pero aquí solo lo probé en este Mac; [Basalt](#prueba-8-basalt-un-motor-en-swift-para-mac) solo funciona en macOS 27 con Apple Silicon | **Sin probar** |
 
@@ -40,7 +40,7 @@ df -h ~                                    # hacen falta unos 34 GB libres para 
 
 ```bash
 python3 tools/toolprobe.py 4 http://127.0.0.1:8000/v1 <modelo>      # llamadas a herramientas: aquí 16/16
-python3 tools/context_test.py                                      # memoria: aquí llegó a 69.632 y luego a 80.000 con margen justo
+python3 tools/context_test.py                                      # memoria, hasta 80.000; con `99 108` de argumentos, lo que usa la configuración actual (prueba 10)
 bench/batch.sh 2 final                                             # tareas con pruebas ocultas: aquí 73-74 de 76
 python3 tools/speed_stream.py http://127.0.0.1:8000/v1 <modelo> local README.md   # velocidad con una entrada de ~4.800 tokens
 ```
@@ -152,9 +152,9 @@ pi-task --brief tarea.md --check "./test.sh" --protect test
 |---|---|---|
 | Razonamiento | `low` | Con más, gasta el tiempo pensando y llega a no entregar nada |
 | Temperatura / top_p / top_k | 0,6 / 0,95 / 20 | Con la otra versión de Qwen4, 0,6 sacó 75/76 y 1,0 sacó 71/76 |
-| Contexto | 80.000 tokens | Margen más ajustado que con los 69.632 anteriores; ver la prueba 4 |
+| Contexto | 104.000 tokens | Pasó con 113.000 y se rechazó con 121.000; ver la prueba 10. Si aparece `prefill_memory_exceeded`, vuelve a 80.000 |
 | Memoria de conversación | comprimida a 4 bits | Sin comprimir se acaba hacia los 42.000 tokens; a 8 bits es fiable solo hasta unos 56.000. Necesita un [arreglo de oMLX](#arreglo-de-omlx) |
-| Resumen automático de Pi | a partir de 67.712 tokens | Deja sitio para la respuesta |
+| Resumen automático de Pi | a partir de 91.712 tokens | Deja sitio para la respuesta |
 | Respuesta máxima | 12.288 tokens | |
 | Límite de memoria de oMLX | 18,7 GB | Con el límite dinámico cortaba peticiones según lo que hubiera abierto; las mediciones de margen de la prueba 4 se hicieron con 18,7 GB; con 18 GB el tope baja y se pierde ese margen |
 | Tabla de n-gramas | en el SSD | Son 12,8 GB que no caben en memoria |
@@ -183,6 +183,9 @@ Todos con oMLX y Pi, salvo donde se indica.
 | MiniCPM5 15B A2.5B, 4 bits (mlx-vlm, 25-12) | 41 | 364–369 | Más ligero y rápido, pero no resolvió el cron en ningún intento; ver la prueba 9 |
 | Muse Glimmer 1.5, compresión comunitaria de 9 GB (20-12) | 10–14 | 40–47 | Demasiado lento y falla la tarea difícil; ver la prueba 6 |
 | Swift Qwen4 35B A3B oQ2e (20-12) | 35–42 | ~370 | Gasta la respuesta pensando; ver la prueba 6 |
+| Inkling 2 Mini oQ3h (31-12) | 15–17 | 80–145 | Casi empata en código (75/76); alternativa. Ver la prueba 10 |
+| Qwen3.8 27B oQ3h (31-12) | 7–10 | 40 | Demasiado lento; ver la prueba 10 |
+| Nemotron Cascade 3 30B, MLX 24 GB (31-12) | 18–33 | 120–300 | Con razonamiento no termina el Tetris ni el cron; ver la prueba 10 |
 
 La velocidad se mide con conversaciones cortas (hasta 11.000 tokens); con 20.000–40.000, la elegida escribe a 26–35 tokens/s. La primera lectura de una conversación de 30.000 tokens tarda unos dos minutos; los mensajes siguientes, 10–20 segundos, porque oMLX guarda lo ya leído.
 
@@ -349,7 +352,7 @@ Una vuelta, con un máximo de 15 minutos por tarea (`glimmer-9g-low`; las cifras
 
 No dice nada de Muse Glimmer con menos compresión.
 
-**Descartado sin probar:** [Nemotron Cascade 3](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B), que en la tabla de NVIDIA queda igual o por debajo de Qwen4 en casi todo lo comparable.
+[Nemotron Cascade 3](https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B) lo descarté entonces sin probar, porque en la tabla de NVIDIA queda igual o por debajo de Qwen4 en casi todo lo comparable. Lo probé el 30 y 31-12 (prueba 10).
 
 **Swift Qwen4** (UkisAI), un Qwen4 reentrenado para razonar menos («Swift» es por rapidez, no por el lenguaje). Las versiones MLX oficiales no caben, así que probé la comunitaria [AdamLangePL/…-oQ2e-mtp](https://huggingface.co/AdamLangePL/Swift-Qwen4-35B-A3B-oQ2e-mtp) (revisión `0e0fc85`), sin la parte de imágenes y con el mismo borrador DFlash, compresión y ajustes que la elegida (`swift-qwen4-oq2e-low`). Las 16 llamadas a herramientas de prueba llegaron bien y va a una velocidad parecida (35–42 tokens/s de escritura y unos 370 de lectura en una medición corta). Dos vueltas:
 
@@ -477,6 +480,21 @@ Sin `APC_ENABLED=1` no guarda lo ya leído y cada paso relee toda la conversaci�
 
 **Resultado: descartado.** Ocupa menos y escribe más rápido, pero gasta muchos tokens en cada tarea y no resolvió el cron.
 
+## Prueba 10: cada modelo a su máximo
+
+30 y 31-12-2026, oMLX 0.8.6rc2, enchufado. En vez de medir todos con los mismos ajustes, busqué el mejor de cada uno. Pruebas ocultas de la prueba 1, con hasta 30 minutos por tarea en algunos (`TASK_LIMIT`, en segundos):
+
+| Modelo y mejor configuración | Puntos | Tiempo | Contexto comprobado |
+|---|---|---|---|
+| **Qwen4 oQ2.5h** `low`, contexto 104.000, respuesta 32.768 (`qwen4-max`) | **76/76** | 42 min | 113.000 (121.000 rechazado) |
+| Inkling 2 Mini oQ3h `low` (`inkling-oq3h-low`) | 75/76 | 52 min | 80.000 (no probé más) |
+| Qwen3.8 27B oQ3h sin razonamiento (`qwen38-27b-nothink`) | 26/38, una vuelta | 65 min | sin probar |
+| Cascade-3 30B sin razonamiento (`cascade-3-nothink-t06`) | 23/38, una vuelta | 37 min | 81.000 |
+
+`pi-local` usa ahora los 104.000 de contexto, pero sigue con 12.288 de respuesta máxima: los 32.768 solo se probaron en tareas que no pasaron de 28.000 tokens. Los tamaños de contexto se probaron una vez cada uno, y el margen depende del contenido (prueba 4). Detalles, ajustes descartados y límites en [`docs/informe-2026-12-31.md`](docs/informe-2026-12-31.md).
+
+Casi todas estas pruebas corrieron sin `sandbox-exec`, porque el modo interactivo de `pi-local` ya no encierra a Pi. Revisé las llamadas a herramientas y no vi accesos a las pruebas ocultas ni a internet; `bench/run.py` ya pasa `--sandbox`.
+
 ## Motores y agentes
 
 - **LM Studio:** el modelo se quedaba parado porque casi ninguna llamada a herramientas llegaba bien (1 de 16). Con oMLX llegaron todas.
@@ -505,7 +523,8 @@ Sin `APC_ENABLED=1` no guarda lo ya leído y cada paso relee toda la conversaci�
 ```bash
 QL_PI="$PWD/tools/pi-magnitude" python3 bench/run.py 1 magnitude-nvfp4   # prueba 7: con Magnitude en marcha y el modelo cargado; batch.sh no sirve, porque arranca oMLX
 bench/batch.sh 2 qwen4-oq25-low       # 2 vueltas; las configuraciones están en bench/configs/
-bench/batch.sh 1 final                # lo que usa pi-local
+bench/batch.sh 1 final                # lo que usa pi-local (lee pi-home/models.json)
+TASK_LIMIT=1800 bench/batch.sh 1 qwen38-27b-nothink   # prueba 10: más tiempo por tarea; el modelo tiene que estar en models/
 bash tests/pi-task/test_pi_task.sh    # pruebas de pi-task (con un Pi simulado, sin servidor)
 bash tests/pi-task/test_skill.sh      # pruebas de la skill (las de pi-local y el informe están en la misma carpeta)
 ./serve-omlx.sh                       # servidor suelto, para lo de abajo
