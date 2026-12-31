@@ -154,8 +154,8 @@ pi-task --brief tarea.md --check "./test.sh" --protect test
 | Temperatura / top_p / top_k | 0,6 / 0,95 / 20 | Con la otra versión de Qwen4, 0,6 sacó 75/76 y 1,0 sacó 71/76 |
 | Contexto | 104.000 tokens | Pasó con 113.000 y se rechazó con 121.000; ver la prueba 10. Si aparece `prefill_memory_exceeded`, vuelve a 80.000 |
 | Memoria de conversación | comprimida a 4 bits | Sin comprimir se acaba hacia los 42.000 tokens; a 8 bits es fiable solo hasta unos 56.000. Necesita un [arreglo de oMLX](#arreglo-de-omlx) |
-| Resumen automático de Pi | a partir de 91.712 tokens | Deja sitio para la respuesta |
-| Respuesta máxima | 12.288 tokens | |
+| Resumen automático de Pi | a partir de 91.712 tokens | Reserva 12.288 tokens. No subí la reserva a 32.768 para no resumir ya hacia los 71.000 |
+| Respuesta máxima | 32.768 tokens | Lo medido en la prueba 10. Con conversaciones de más de unos 67.000 tokens, Pi la recorta para que quepa en el contexto: hasta unos 8.000 justo antes del resumen |
 | Límite de memoria de oMLX | 18,7 GB | Con el límite dinámico cortaba peticiones según lo que hubiera abierto; las mediciones de margen de la prueba 4 se hicieron con 18,7 GB; con 18 GB el tope baja y se pierde ese margen |
 | Tabla de n-gramas | en el SSD | Son 12,8 GB que no caben en memoria |
 | Tokens por adelantado | DFlash, con un [modelo borrador](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2) de 0,8 GB | Alrededor de un 5% más rápido que MTP; ver la prueba 5 |
@@ -491,7 +491,7 @@ Sin `APC_ENABLED=1` no guarda lo ya leído y cada paso relee toda la conversaci�
 | Qwen3.8 27B oQ3h sin razonamiento (`qwen38-27b-nothink`) | 26/38, una vuelta | 65 min | sin probar |
 | Cascade-3 30B sin razonamiento (`cascade-3-nothink-t06`) | 23/38, una vuelta | 37 min | 81.000 |
 
-`pi-local` usa ahora los 104.000 de contexto, pero sigue con 12.288 de respuesta máxima: los 32.768 solo se probaron en tareas que no pasaron de 28.000 tokens. Los tamaños de contexto se probaron una vez cada uno, y el margen depende del contenido (prueba 4). Detalles, ajustes descartados y límites en [`docs/informe-2026-12-31.md`](docs/informe-2026-12-31.md).
+`pi-local` usa ahora esa misma configuración: 104.000 de contexto y 32.768 de respuesta máxima. Pi recorta la respuesta a lo que quede libre en la ventana, menos 4.096 tokens. Las tareas no pasaron de 28.000 tokens, así que las respuestas largas con conversaciones largas no están medidas. Los tamaños de contexto se probaron una vez cada uno, y el margen depende del contenido (prueba 4). Detalles, ajustes descartados y límites en [`docs/informe-2026-12-31.md`](docs/informe-2026-12-31.md).
 
 Casi todas estas pruebas corrieron sin `sandbox-exec`, porque el modo interactivo de `pi-local` ya no encierra a Pi. Revisé las llamadas a herramientas y no vi accesos a las pruebas ocultas ni a internet; `bench/run.py` ya pasa `--sandbox`.
 
