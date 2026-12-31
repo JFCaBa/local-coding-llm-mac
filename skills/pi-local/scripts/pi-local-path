@@ -1,0 +1,9 @@
+#!/bin/bash
+# pi-local-path: prints the path of pi-local: the one in PATH or, if there is none, the one in the repository this skill lives in.
+# Like pi-task-path, so the skill never assumes pi-local is on PATH.
+set -u
+p="$(command -v pi-local 2>/dev/null)" && [ -f "$p" ] && [ -x "$p" ] && { echo "$p"; exit 0; }
+d="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd -P)" && p="$d/pi-local"
+[ -f "$p" ] && [ -x "$p" ] && { echo "$p"; exit 0; }
+echo "pi-local-path: pi-local is not in PATH nor at $p. Run ./setup.sh in the local-coding-llm repository, or pass the absolute path." >&2
+exit 1

@@ -94,6 +94,10 @@ Tras `./setup.sh`, pídele a Claude Code que ejecute un plan con la skill `pi-dr
 
 Funciona como esa skill, pero con Pi como programador y un solo commit al final. Los cambios de unas 10 líneas o menos los hace Claude directamente, porque encargarlos y revisarlos cuesta más tokens que hacerlos. En las demás tareas, Claude escribe antes las pruebas y las protege, le da a Pi el encargo y lee solo el informe de `pi-task`, que ocupa pocas líneas. Si Pi falla, Claude divide la tarea como mucho dos veces; si sigue fallando, la hace un subagente de Claude. Los cambios pequeños y sin riesgo (hasta 30 líneas en 2 ficheros) no se revisan uno a uno, sino todos juntos en la revisión final. Además, `consenso` hace que Claude lea una vez el diff completo, y eso reduce el ahorro.
 
+### La skill `pi-local` (tareas sueltas)
+
+Para una sola tarea concreta, sin plan ni repositorio git de por medio, está la skill `pi-local` (`setup.sh` también la enlaza). Le pides explícitamente a Claude que use el modelo local para algo acotado y comprobable («usa pi-local para añadir esta función», «arregla este test con el modelo de casa») y Claude lanza `pi-local --loop "COMPROBACIÓN" "TAREA"` en segundo plano dentro de tu carpeta de proyecto: Pi trabaja, corre la comprobación y se corrige solo hasta pasar, sin gastar apenas tokens de Claude. A diferencia de `pi-task`, no protege ficheros ni deja informe: Claude te avisa de que fue el modelo local quien escribió el código, vuelve a correr la comprobación por su cuenta y revisa el diff antes de dártelo por bueno. No sustituye a `pi-driven-development`: esa es para un plan completo con revisión por tarea.
+
 ### `pi-task` a mano
 
 Se lanza desde la raíz de un repositorio git:

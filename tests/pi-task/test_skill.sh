@@ -138,15 +138,25 @@ test_bash_blocks_parse(){
 
 # setup.sh: only the function that links things, with a fake repo, HOME and PATH
 link(){ # link REPO HOME PATH
-  ( cd "$1" && export HOME="$2" PATH="$3" && set -e && eval "$(sed -n '/^link_pi_task(){/,/^}/p' "$ROOT/setup.sh")" && link_pi_task )
+  ( cd "$1" && export HOME="$2" PATH="$3" && set -e && eval "$(sed -n '/^link_skills(){/,/^}/p' "$ROOT/setup.sh")" && link_skills )
 }
-fakerepo(){ local d; d="$(tmp)/re po"; mkdir -p "$d/skills/pi-driven-development" && touch "$d/pi-task" "$d/pi-local" && chmod +x "$d/pi-task" "$d/pi-local" && echo "$d"; }
+fakerepo(){ local d; d="$(tmp)/re po"; mkdir -p "$d/skills/pi-driven-development" "$d/skills/pi-local" && touch "$d/pi-task" "$d/pi-local" && chmod +x "$d/pi-task" "$d/pi-local" && echo "$d"; }
+test_pi_local_path(){
+  local r h; r="$(tmp)/re po"; h="$(tmp)"; mkdir -p "$r/skills" "$h/bin" "$h/skills"; cp -R "$ROOT/skills/pi-local" "$r/skills/"
+  ln -s "$r/skills/pi-local" "$h/skills/pi-local"; printf '#!/bin/sh\n' > "$r/pi-local"; chmod +x "$r/pi-local"
+  assert_eq "$(PATH=/usr/bin:/bin bash "$h/skills/pi-local/scripts/pi-local-path")" "$(cd "$r" && pwd -P)/pi-local" "through the skill link" || return 1
+  cp "$r/pi-local" "$h/bin/pi-local"
+  assert_eq "$(PATH="$h/bin:/usr/bin:/bin" bash "$h/skills/pi-local/scripts/pi-local-path")" "$h/bin/pi-local" "from PATH" || return 1
+  rm "$r/pi-local" "$h/bin/pi-local"
+  ! PATH=/usr/bin:/bin bash "$h/skills/pi-local/scripts/pi-local-path" 2>/dev/null || { echo "    FAIL: found a pi-local that does not exist"; return 1; }
+}
 test_setup_links_next_to_pi_local(){
   local r h; r="$(fakerepo)"; h="$(tmp)"; mkdir -p "$h/bin"; ln -s "$r/pi-local" "$h/bin/pi-local"
   link "$r" "$h" "$h/bin:/usr/bin:/bin" >/dev/null && link "$r" "$h" "$h/bin:/usr/bin:/bin" >/dev/null || { echo "    FAIL: exit code"; return 1; }
   assert_eq "$(readlink "$h/.claude/skills/pi-driven-development")" "$r/skills/pi-driven-development" "skill link" || return 1
   assert_eq "$(readlink "$h/bin/pi-task")" "$r/pi-task" "pi-task link" || return 1
-  assert_eq "$(ls "$r/skills/pi-driven-development")" "" "second run leaves no link inside the skill"
+  assert_eq "$(ls "$r/skills/pi-driven-development")" "" "second run leaves no link inside the skill" || return 1
+  assert_eq "$(readlink "$h/.claude/skills/pi-local")" "$r/skills/pi-local" "pi-local skill link"
 }
 test_setup_repo_on_path(){
   local r h o; r="$(fakerepo)"; h="$(tmp)"
@@ -157,7 +167,7 @@ test_setup_repo_on_path(){
 test_setup_no_pi_local(){
   local r h o; r="$(fakerepo)"; h="$(tmp)"
   o="$(link "$r" "$h" "/usr/bin:/bin")" || { echo "    FAIL: exit code"; return 1; }
-  case "$o" in *"funciona igualmente"*"a mano"*PATH*"$r"*) ;; *) echo "    FAIL: message: $o"; return 1;; esac
+  case "$o" in *"funcionan igualmente"*"a mano"*PATH*"$r"*) ;; *) echo "    FAIL: message: $o"; return 1;; esac
 }
 test_setup_keeps_real_files(){
   local r h o; r="$(fakerepo)"; h="$(tmp)"; mkdir -p "$h/bin" "$h/.claude/skills/pi-driven-development"; ln -s "$r/pi-local" "$h/bin/pi-local"; echo mine > "$h/bin/pi-task"
