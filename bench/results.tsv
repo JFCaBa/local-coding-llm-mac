@@ -186,3 +186,9 @@ hora	rep	tarea	config	ocultos	seg	salida	pasos	tok_out	ctx_max	fin	nota
 08:03	1	cart	cascade-3-nothink-t06	9/9	243	0	21	5316	12566	stop	
 08:23	1	tetris	cascade-3-nothink-t06	5/16	1200	timeout	69	16372	63780	toolUse	
 08:36	1	cron	cascade-3-nothink-t06	9/13	788	0	30	15799	32143	stop	
+01:12	3	cart	final	9/9	73	0	8	1508	4870	stop	
+01:21	3	tetris	final	16/16	524	0	11	16637	22518	stop	
+01:32	3	cron	final	13/13	650	0	15	17923	22426	stop	
+01:33	4	cart	final	9/9	80	0	8	1527	4908	stop	
+01:48	4	tetris	final	16/16	900	timeout	7	22617	26038	toolUse	
+01:56	4	cron	final	12/13	482	0	13	10893	15222	stop	
